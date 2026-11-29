@@ -837,7 +837,7 @@
         <!-- 3-Location Quest Progress Pills -->
         <div id="hud-stops-tracker" class="mt-2 grid grid-cols-3 gap-1.5 text-[11px] font-bold">
           <div class="px-2.5 py-1 rounded-xl bg-blue-500/25 border border-blue-400/50 text-blue-200 truncate">1. School</div>
-          <div class="px-2.5 py-1 rounded-xl bg-slate-800/70 border border-slate-700 text-slate-400 truncate">2. Hospital</div>
+          <div class="px-2.5 py-1 rounded-xl bg-slate-800/70 border border-slate-700 text-slate-400 truncate">2. Library</div>
           <div class="px-2.5 py-1 rounded-xl bg-slate-800/70 border border-slate-700 text-slate-400 truncate">3. City Park</div>
         </div>
 
@@ -886,7 +886,7 @@
             <span id="minimap-label" class="text-[11px] font-black text-amber-300 tracking-wide">🗺️ HELP MAP</span>
             <button id="btn-minimap-close" class="text-xs font-bold text-slate-300 hover:text-white bg-slate-800/80 px-2 py-0.5 rounded-lg cursor-pointer">✕ Hide</button>
           </div>
-          <canvas id="minimap-canvas" width="220" height="220" class="rounded-xl block w-[170px] h-[170px] sm:w-[220px] sm:h-[220px]"></canvas>
+          <canvas id="minimap-canvas" width="300" height="300" class="rounded-xl block w-[200px] h-[200px] sm:w-[250px] sm:h-[250px]"></canvas>
           <div class="text-[10px] text-center font-semibold text-slate-300 mt-1">Cyan Arrow = You • Yellow Box = Target</div>
         </div>
       </div>
@@ -1210,7 +1210,6 @@ function getOrCreateSheet_() {
       }
 
       async submitScore(entry) {
-        // Always save locally first so student progress is never lost
         if (!Array.isArray(this.storage.state.leaderboard)) {
           this.storage.state.leaderboard = [];
         }
@@ -1584,7 +1583,6 @@ RULES:
             return parsed;
           } catch (err) {
             cloudError = err;
-            // Do not waste time retrying auth/forbidden errors (400/401/403)
             if (err.status === 400 || err.status === 401 || err.status === 403) break;
             if (attempt < delays.length) {
               await new Promise((r) => setTimeout(r, delays[attempt]));
@@ -1603,7 +1601,6 @@ RULES:
         const promptLower = (userPrompt || '').toLowerCase();
         const pool = buildings.filter((b) => b.id !== 'house_1');
 
-        // Keyword-to-building mapping (Indonesian & English)
         const aliasMap = [
           { id: 'school', keys: ['school', 'sekolah'] },
           { id: 'hospital', keys: ['hospital', 'rumah sakit', 'rs'] },
@@ -1634,7 +1631,6 @@ RULES:
           }
         };
 
-        // 1. Pick buildings explicitly mentioned in the prompt (in order of mention)
         const mentions = [];
         aliasMap.forEach((entry) => {
           let bestIdx = Infinity;
@@ -1647,7 +1643,6 @@ RULES:
         mentions.sort((a, b) => a.idx - b.idx);
         mentions.forEach((m) => addById(m.id));
 
-        // 2. Determine theme & difficulty from prompt
         let badge = 'SMART AI • 3 LOCATIONS';
         let titleSuffix = 'CITY QUEST';
         let preferredIds = [];
@@ -1676,7 +1671,6 @@ RULES:
           preferredIds = pool.map((b) => b.id);
         }
 
-        // Shuffle preferred list and fill up to 3 distinct locations
         const shuffled = [...preferredIds].sort(() => Math.random() - 0.5);
         shuffled.forEach((id) => addById(id));
         if (picked.length < 3) {
@@ -1684,7 +1678,6 @@ RULES:
           rest.forEach((b) => addById(b.id));
         }
 
-        // 3. Build geometrically accurate English directions for each stop
         const stops = [];
         let prevPoint = { x: 0, z: 72, name: 'Start' };
         picked.forEach((target, idx) => {
@@ -1728,14 +1721,13 @@ RULES:
 
       static _buildAccurateDirection(fromPt, target, stopIdx) {
         const dx = target.entranceX - fromPt.x;
-        const dz = target.entranceZ - fromPt.z; // negative dz = North, positive dz = South
+        const dz = target.entranceZ - fromPt.z;
         const targetAve = this._nearestAvenue(target.entranceX);
         const targetSt = this._nearestStreet(target.entranceZ);
         const prefix = stopIdx === 0
           ? ''
           : (stopIdx === 1 ? `Great! From the ${fromPt.name}, ` : `Final stop! From the ${fromPt.name}, `);
 
-        // Stop 1 starts at (0, 72) facing North (-Z) along Main Avenue
         if (stopIdx === 0) {
           if (Math.abs(target.entranceX) <= 18) {
             const side = target.x < 0 ? 'left' : 'right';
@@ -1749,7 +1741,6 @@ RULES:
           return `Go straight along Main Avenue, then take the ${targetSt.order} turning on your ${turnDir} at ${targetSt.name}${extraAve}. You will find the ${target.name} in the ${target.zone}.`;
         }
 
-        // Subsequent stops: clear compass + avenue/street directions
         const nsDir = dz < -12 ? 'north' : (dz > 12 ? 'south' : '');
         const ewDir = dx > 12 ? 'east' : (dx < -12 ? 'west' : '');
 
@@ -1781,15 +1772,14 @@ RULES:
         this.beaconGroup = null;
         this.activeTargetId = null;
 
-        // Expanded City Grid:
-        // North-South Avenues: x = -60 (West Ave), x = 0 (Main Ave), x = 60 (East Ave)
-        // East-West Streets: z = 40 (South St), z = -20 (Central St), z = -80 (North St), z = -140 (Far North Blvd)
         this.bounds = { minX: -98, maxX: 98, minZ: -172, maxZ: 88 };
 
         this._buildLightingAndSky();
         this._buildRoadsAndSidewalks();
+        this._buildAsphaltRoadNames();
         this._buildCityBuildings();
         this._buildTrafficLights();
+        this._buildStreetSigns();
         this._buildTreesAndProps();
         this._buildVehicles();
         this._buildPedestrians();
@@ -1817,7 +1807,6 @@ RULES:
         this.sunLight.shadow.camera.bottom = -d;
         this.scene.add(this.sunLight);
 
-        // Fluffy clouds
         const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
         for (let i = 0; i < 16; i++) {
           const g = new THREE.Group();
@@ -1835,7 +1824,6 @@ RULES:
       }
 
       _buildRoadsAndSidewalks() {
-        // Expansive ground grass
         const ground = new THREE.Mesh(
           new THREE.PlaneGeometry(340, 380),
           new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.92 })
@@ -1853,7 +1841,6 @@ RULES:
         const avenuesX = [-60, 0, 60];
         const streetsZ = [40, -20, -80, -140];
 
-        // Build 3 North-South Avenues
         avenuesX.forEach((ax) => {
           const sw = new THREE.Mesh(new THREE.BoxGeometry(16, 0.14, 260), sidewalkMat);
           sw.position.set(ax, 0.04, -42);
@@ -1873,7 +1860,6 @@ RULES:
           }
         });
 
-        // Build 4 East-West Streets
         streetsZ.forEach((sz) => {
           const sw = new THREE.Mesh(new THREE.BoxGeometry(200, 0.14, 16), sidewalkMat);
           sw.position.set(0, 0.04, sz);
@@ -1893,7 +1879,6 @@ RULES:
           }
         });
 
-        // Crosswalks at intersections
         avenuesX.forEach((ax) => {
           streetsZ.forEach((sz) => {
             [-7.2, 7.2].forEach((offset) => {
@@ -1907,6 +1892,115 @@ RULES:
                 this.scene.add(stEW);
               }
             });
+          });
+        });
+      }
+
+      _createAsphaltTextTexture(label) {
+        const c = document.createElement('canvas');
+        c.width = 1024;
+        c.height = 176;
+        const ctx = c.getContext('2d');
+        ctx.clearRect(0, 0, c.width, c.height);
+
+        // Marka garis pembatas putih memanjang di sisi atas & bawah teks aspal
+        ctx.fillStyle = 'rgba(248, 250, 252, 0.82)';
+        ctx.fillRect(32, 14, c.width - 64, 8);
+        ctx.fillRect(32, c.height - 22, c.width - 64, 8);
+
+        // Teks nama jalan memanjang dengan spasi huruf lega agar mudah dibaca sepanjang jalan
+        ctx.font = '900 84px "Space Grotesk", "Plus Jakarta Sans", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        if ('letterSpacing' in ctx) {
+          ctx.letterSpacing = '10px';
+        }
+
+        ctx.lineWidth = 9;
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.7)';
+        ctx.strokeText(label, c.width / 2, c.height / 2 + 2);
+
+        ctx.fillStyle = 'rgba(248, 250, 252, 0.95)';
+        ctx.fillText(label, c.width / 2, c.height / 2 + 2);
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.anisotropy = 4;
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      _buildAsphaltRoadNames() {
+        const avenues = [
+          { x: -60, name: 'WEST AVENUE' },
+          { x: 0, name: 'MAIN AVENUE' },
+          { x: 60, name: 'EAST AVENUE' }
+        ];
+        const streets = [
+          { z: 40, name: 'SOUTH STREET' },
+          { z: -20, name: 'CENTRAL STREET' },
+          { z: -80, name: 'NORTH STREET' },
+          { z: -140, name: 'FAR NORTH BLVD' }
+        ];
+
+        // Geometri memanjang: panjang mengikuti arah jalan, lebar muat rapi dalam 1 lajur
+        const longDecalGeo = new THREE.PlaneGeometry(17.0, 2.75);
+        const shortDecalGeo = new THREE.PlaneGeometry(13.5, 2.75);
+        const yPos = 0.145;
+
+        const placeDecal = (geo, mat, x, z, yaw) => {
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.rotation.order = 'YXZ';
+          mesh.rotation.x = -Math.PI / 2;
+          mesh.rotation.y = yaw;
+          mesh.position.set(x, yPos, z);
+          mesh.receiveShadow = true;
+          this.scene.add(mesh);
+        };
+
+        // Marka memanjang sejajar sumbu Z pada setiap Avenue (Utara-Selatan)
+        const aveZSpots = [
+          { z: 62, short: true },
+          { z: 10, short: false },
+          { z: -50, short: false },
+          { z: -110, short: false },
+          { z: -156, short: true }
+        ];
+        avenues.forEach((ave) => {
+          const tex = this._createAsphaltTextTexture(ave.name);
+          const mat = new THREE.MeshStandardMaterial({
+            map: tex,
+            transparent: true,
+            roughness: 0.88,
+            polygonOffset: true,
+            polygonOffsetFactor: -1
+          });
+          aveZSpots.forEach((spot) => {
+            const geo = spot.short ? shortDecalGeo : longDecalGeo;
+            placeDecal(geo, mat, ave.x + 2.65, spot.z, Math.PI / 2);
+            placeDecal(geo, mat, ave.x - 2.65, spot.z, -Math.PI / 2);
+          });
+        });
+
+        // Marka memanjang sejajar sumbu X pada setiap Cross Street (Barat-Timur)
+        const stXSpots = [
+          { x: -80, short: true },
+          { x: -30, short: false },
+          { x: 30, short: false },
+          { x: 80, short: true }
+        ];
+        streets.forEach((st) => {
+          const tex = this._createAsphaltTextTexture(st.name);
+          const mat = new THREE.MeshStandardMaterial({
+            map: tex,
+            transparent: true,
+            roughness: 0.88,
+            polygonOffset: true,
+            polygonOffsetFactor: -1
+          });
+          stXSpots.forEach((spot) => {
+            const geo = spot.short ? shortDecalGeo : longDecalGeo;
+            placeDecal(geo, mat, spot.x, st.z + 2.65, 0);
+            placeDecal(geo, mat, spot.x, st.z - 2.65, Math.PI);
           });
         });
       }
@@ -1937,7 +2031,6 @@ RULES:
           }
         }
 
-        // Door
         ctx.fillStyle = '#0f172a';
         ctx.fillRect(102, 198, 52, 58);
         ctx.fillStyle = '#fde68a';
@@ -1946,32 +2039,6 @@ RULES:
         const tex = new THREE.CanvasTexture(c);
         tex.needsUpdate = true;
         return tex;
-      }
-
-      _createSignSprite(text, bgColor = '#0f172a', borderColor = '#38bdf8') {
-        const c = document.createElement('canvas');
-        c.width = 512;
-        c.height = 128;
-        const ctx = c.getContext('2d');
-        ctx.fillStyle = bgColor;
-        ctx.beginPath();
-        ctx.roundRect(8, 8, 496, 112, 24);
-        ctx.fill();
-        ctx.lineWidth = 7;
-        ctx.strokeStyle = borderColor;
-        ctx.stroke();
-
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '900 42px Plus Jakarta Sans, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(text, 256, 66);
-
-        const tex = new THREE.CanvasTexture(c);
-        const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
-        const sp = new THREE.Sprite(mat);
-        sp.scale.set(12.5, 3.1, 1);
-        return sp;
       }
 
       _addBuilding(cfg) {
@@ -1985,17 +2052,11 @@ RULES:
         mesh.receiveShadow = true;
         this.scene.add(mesh);
 
-        // Roof trim
         const trim = new THREE.Mesh(new THREE.BoxGeometry(cfg.w + 0.6, 0.55, cfg.d + 0.6), roofMat);
         trim.position.set(cfg.x, cfg.h + 0.25, cfg.z);
         this.scene.add(trim);
 
-        // Floating 3D Signboard
-        const sign = this._createSignSprite(`${cfg.icon} ${cfg.name.toUpperCase()}`, '#0f172a', cfg.accent || '#38bdf8');
-        sign.position.set(cfg.x, cfg.h + 3.6, cfg.z);
-        this.scene.add(sign);
-
-        // Collision box
+        // Collision box (floating roof sign intentionally omitted as requested)
         this.colliders.push({
           minX: cfg.x - cfg.w / 2 - 0.8,
           maxX: cfg.x + cfg.w / 2 + 0.8,
@@ -2012,61 +2073,49 @@ RULES:
           z: cfg.z,
           w: cfg.w,
           d: cfg.d,
-          color: cfg.accent || cfg.color,
           entranceX: cfg.entranceX !== undefined ? cfg.entranceX : cfg.x,
-          entranceZ: cfg.entranceZ !== undefined ? cfg.entranceZ : cfg.z + cfg.d / 2 + 3.5,
-          radius: cfg.radius || 11.5
+          entranceZ: cfg.entranceZ !== undefined ? cfg.entranceZ : cfg.z,
+          radius: cfg.radius || 9.5,
+          color: cfg.color
         });
       }
 
       _buildCityBuildings() {
-        // 1. RESIDENTIAL & SOUTH STREET (z around 40 to 65)
-        this._addBuilding({ id: 'house_1', name: 'Home Base', icon: '🏠', zone: 'Residential Area', x: -20, z: 62, w: 13, h: 8, d: 11, color: '#fb923c', roofColor: '#9a3412', accent: '#fdba74', entranceX: -11, entranceZ: 62 });
-        this._addBuilding({ id: 'bus_stop', name: 'Bus Stop', icon: '🚌', zone: 'Residential Area', x: 18, z: 60, w: 10, h: 5.5, d: 8, color: '#0284c7', roofColor: '#0c4a6e', accent: '#38bdf8', entranceX: 10, entranceZ: 60 });
-        this._addBuilding({ id: 'bakery', name: 'Bakery', icon: '🥐', zone: 'Commercial Area', x: -28, z: 24, w: 14, h: 8.5, d: 11, color: '#f59e0b', roofColor: '#b45309', accent: '#fcd34d', entranceX: -28, entranceZ: 34 });
-        this._addBuilding({ id: 'pharmacy', name: 'Pharmacy', icon: '💊', zone: 'Public Service Area', x: -78, z: 24, w: 14, h: 9, d: 12, color: '#10b981', roofColor: '#065f46', accent: '#6ee7b7', entranceX: -68, entranceZ: 28 });
-        this._addBuilding({ id: 'post_office', name: 'Post Office', icon: '📮', zone: 'Public Service Area', x: 28, z: 24, w: 14, h: 9, d: 11, color: '#ef4444', roofColor: '#991b1b', accent: '#fca5a5', entranceX: 28, entranceZ: 34 });
-        this._addBuilding({ id: 'bank', name: 'City Bank', icon: '🏦', zone: 'Commercial Area', x: 78, z: 24, w: 16, h: 13, d: 13, color: '#eab308', roofColor: '#713f12', accent: '#fde047', entranceX: 68, entranceZ: 28 });
+        // 1. Residential & South Street Area (z ~ 25..62)
+        this._addBuilding({ id: 'house_1', name: 'Residential House', icon: '🏠', zone: 'Residential Area', x: -20, z: 62, w: 14, h: 9, d: 12, color: '#eab308', roofColor: '#9a3412', entranceX: -9, entranceZ: 62 });
+        this._addBuilding({ id: 'bus_stop', name: 'Bus Stop', icon: '🚌', zone: 'Residential Area', x: 18, z: 58, w: 11, h: 6, d: 9, color: '#0284c7', roofColor: '#0369a1', entranceX: 9, entranceZ: 58, cols: 3, rows: 1 });
+        this._addBuilding({ id: 'bakery', name: 'Bakery', icon: '🥐', zone: 'Residential Area', x: -26, z: 24, w: 15, h: 10, d: 12, color: '#f97316', roofColor: '#9a3412', entranceX: -26, entranceZ: 34 });
+        this._addBuilding({ id: 'post_office', name: 'Post Office', icon: '📮', zone: 'Residential Area', x: 26, z: 24, w: 15, h: 11, d: 12, color: '#ef4444', roofColor: '#7f1d1d', entranceX: 26, entranceZ: 34 });
+        this._addBuilding({ id: 'pharmacy', name: 'Pharmacy', icon: '💊', zone: 'Public Service Area', x: -78, z: 24, w: 15, h: 11, d: 13, color: '#14b8a6', roofColor: '#115e59', entranceX: -67, entranceZ: 24 });
+        this._addBuilding({ id: 'bank', name: 'City Bank', icon: '🏦', zone: 'Commercial Area', x: 78, z: 24, w: 16, h: 15, d: 14, color: '#64748b', roofColor: '#1e293b', entranceX: 67, entranceZ: 24, cols: 5, rows: 4 });
 
-        // 2. CENTRAL STREET CORRIDOR (z around -20 to 0)
-        this._addBuilding({ id: 'school', name: 'School', icon: '🏫', zone: 'Education Area', x: 26, z: -4, w: 18, h: 11, d: 13, color: '#2563eb', roofColor: '#1e3a8a', accent: '#60a5fa', entranceX: 26, entranceZ: -14 });
-        this._addBuilding({ id: 'supermarket', name: 'Supermarket', icon: '🛒', zone: 'Commercial Area', x: -26, z: -4, w: 18, h: 10, d: 13, color: '#ea580c', roofColor: '#9a3412', accent: '#fb923c', entranceX: -26, entranceZ: -14 });
-        this._addBuilding({ id: 'bookstore', name: 'Bookstore', icon: '📖', zone: 'Education Area', x: 78, z: -4, w: 14, h: 9.5, d: 12, color: '#8b5cf6', roofColor: '#4c1d95', accent: '#c4b5fd', entranceX: 68, entranceZ: -8 });
-        this._addBuilding({ id: 'fire_station', name: 'Fire Station', icon: '🚒', zone: 'Public Service Area', x: -78, z: -4, w: 16, h: 10, d: 13, color: '#dc2626', roofColor: '#7f1d1d', accent: '#f87171', entranceX: -68, entranceZ: -8 });
+        // 2. Central Street Area (z ~ -5..-38)
+        this._addBuilding({ id: 'supermarket', name: 'Supermarket', icon: '🛒', zone: 'Commercial Area', x: -26, z: -4, w: 18, h: 12, d: 14, color: '#22c55e', roofColor: '#166534', entranceX: -26, entranceZ: -15 });
+        this._addBuilding({ id: 'school', name: 'School', icon: '🏫', zone: 'Education Area', x: 26, z: -4, w: 18, h: 13, d: 14, color: '#f59e0b', roofColor: '#b45309', entranceX: 26, entranceZ: -15 });
+        this._addBuilding({ id: 'bookstore', name: 'Bookstore', icon: '📖', zone: 'Education Area', x: 78, z: -4, w: 15, h: 11, d: 13, color: '#8b5cf6', roofColor: '#4c1d95', entranceX: 67, entranceZ: -4 });
+        this._addBuilding({ id: 'fire_station', name: 'Fire Station', icon: '🚒', zone: 'Public Service Area', x: -78, z: -4, w: 16, h: 12, d: 14, color: '#dc2626', roofColor: '#7f1d1d', entranceX: -67, entranceZ: -4 });
 
-        // 3. MID-NORTH ZONE (z around -40 to -60)
-        this._addBuilding({ id: 'hospital', name: 'Hospital', icon: '🏥', zone: 'Public Service Area', x: -78, z: -50, w: 18, h: 15, d: 15, color: '#f8fafc', roofColor: '#dc2626', accent: '#f87171', winColor: '#93c5fd', entranceX: -68, entranceZ: -50 });
-        this._addBuilding({ id: 'hotel', name: 'Grand Hotel', icon: '🏨', zone: 'Commercial Area', x: -42, z: -50, w: 15, h: 18, d: 14, color: '#6366f1', roofColor: '#312e81', accent: '#a5b4fc', entranceX: -52, entranceZ: -50 });
-        this._addBuilding({ id: 'library', name: 'Library', icon: '📚', zone: 'Education Area', x: 26, z: -50, w: 16, h: 11, d: 13, color: '#7c3aed', roofColor: '#4c1d95', accent: '#c4b5fd', entranceX: 16, entranceZ: -50 });
-        this._addBuilding({ id: 'cinema', name: 'Cinema', icon: '🎬', zone: 'Commercial Area', x: 78, z: -50, w: 16, h: 12, d: 14, color: '#db2777', roofColor: '#831843', accent: '#f472b6', entranceX: 68, entranceZ: -50 });
+        // 3. Mid-North Area (z ~ -48..-66)
+        this._addBuilding({ id: 'library', name: 'Library', icon: '📚', zone: 'Education Area', x: 24, z: -48, w: 17, h: 14, d: 14, color: '#6366f1', roofColor: '#312e81', entranceX: 10, entranceZ: -48 });
+        this._addBuilding({ id: 'hospital', name: 'Hospital', icon: '🏥', zone: 'Public Service Area', x: -78, z: -48, w: 18, h: 18, d: 16, color: '#f8fafc', winColor: '#38bdf8', roofColor: '#ef4444', entranceX: -66, entranceZ: -48, cols: 5, rows: 5 });
+        this._addBuilding({ id: 'cinema', name: 'Cinema', icon: '🎬', zone: 'Commercial Area', x: 78, z: -48, w: 17, h: 14, d: 15, color: '#ec4899', roofColor: '#831843', entranceX: 66, entranceZ: -48 });
 
-        // City Park (Open green plaza with fountain)
-        this._buildCityPark(-24, -50);
-
-        // 4. NORTH STREET & FAR NORTH BOULEVARD (z around -80 to -155)
-        this._addBuilding({ id: 'restaurant', name: 'Restaurant', icon: '🍽️', zone: 'Commercial Area', x: -26, z: -104, w: 16, h: 9.5, d: 13, color: '#f43f5e', roofColor: '#881337', accent: '#fda4af', entranceX: -26, entranceZ: -92 });
-        this._addBuilding({ id: 'police', name: 'Police Station', icon: '🚓', zone: 'Public Service Area', x: 26, z: -104, w: 17, h: 11, d: 13, color: '#1d4ed8', roofColor: '#0f172a', accent: '#60a5fa', entranceX: 26, entranceZ: -92 });
-        this._addBuilding({ id: 'museum', name: 'City Museum', icon: '🏛️', zone: 'City Center', x: 22, z: -124, w: 18, h: 12, d: 14, color: '#d97706', roofColor: '#78350f', accent: '#fcd34d', entranceX: 11, entranceZ: -124 });
-        this._addBuilding({ id: 'train_station', name: 'Train Station', icon: '🚉', zone: 'Public Service Area', x: -60, z: -160, w: 24, h: 11, d: 14, color: '#0ea5e9', roofColor: '#0369a1', accent: '#7dd3fc', entranceX: -60, entranceZ: -148 });
-        this._addBuilding({ id: 'stadium', name: 'Sports Stadium', icon: '🏟️', zone: 'City Center', x: 60, z: -160, w: 26, h: 13, d: 16, color: '#14b8a6', roofColor: '#115e59', accent: '#5eead4', entranceX: 60, entranceZ: -148 });
-      }
-
-      _buildCityPark(px, pz) {
-        const lawn = new THREE.Mesh(
-          new THREE.BoxGeometry(22, 0.25, 22),
+        // City Park (Open Plaza with Fountain - no floating sign)
+        const px = -24, pz = -48;
+        const parkPad = new THREE.Mesh(
+          new THREE.BoxGeometry(20, 0.25, 18),
           new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.9 })
         );
-        lawn.position.set(px, 0.1, pz);
-        lawn.receiveShadow = true;
-        this.scene.add(lawn);
+        parkPad.position.set(px, 0.12, pz);
+        parkPad.receiveShadow = true;
+        this.scene.add(parkPad);
 
-        // Fountain
-        const basin = new THREE.Mesh(
+        const fountainBase = new THREE.Mesh(
           new THREE.CylinderGeometry(3.4, 3.8, 1.1, 18),
-          new THREE.MeshStandardMaterial({ color: 0x94a3b8 })
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 })
         );
-        basin.position.set(px, 0.65, pz);
-        this.scene.add(basin);
+        fountainBase.position.set(px, 0.65, pz);
+        this.scene.add(fountainBase);
 
         const water = new THREE.Mesh(
           new THREE.CylinderGeometry(2.9, 2.9, 1.2, 18),
@@ -2075,10 +2124,6 @@ RULES:
         water.position.set(px, 0.72, pz);
         this.scene.add(water);
 
-        const sign = this._createSignSprite('🌳 CITY PARK', '#064e3b', '#34d399');
-        sign.position.set(px, 8.5, pz);
-        this.scene.add(sign);
-
         this.buildings.push({
           id: 'park',
           name: 'City Park',
@@ -2086,60 +2131,133 @@ RULES:
           zone: 'City Center',
           x: px,
           z: pz,
-          w: 22,
-          d: 22,
-          color: '#34d399',
-          entranceX: px + 13,
-          entranceZ: pz,
-          radius: 13
+          w: 20,
+          d: 18,
+          entranceX: -10,
+          entranceZ: -48,
+          radius: 12,
+          color: '#22c55e'
         });
+
+        // 4. North Street Area (z ~ -96..-118)
+        this._addBuilding({ id: 'restaurant', name: 'Restaurant', icon: '🍽️', zone: 'Commercial Area', x: -26, z: -96, w: 17, h: 12, d: 14, color: '#fb7185', roofColor: '#9f1239', entranceX: -26, entranceZ: -86 });
+        this._addBuilding({ id: 'police', name: 'Police Station', icon: '🚓', zone: 'Public Service Area', x: 26, z: -96, w: 17, h: 14, d: 14, color: '#2563eb', roofColor: '#1e3a8a', entranceX: 26, entranceZ: -86 });
+        this._addBuilding({ id: 'hotel', name: 'Grand Hotel', icon: '🏨', zone: 'Commercial Area', x: -78, z: -106, w: 18, h: 22, d: 16, color: '#d97706', roofColor: '#78350f', entranceX: -66, entranceZ: -106, cols: 5, rows: 6 });
+        this._addBuilding({ id: 'train_station', name: 'Train Station', icon: '🚉', zone: 'Public Service Area', x: 78, z: -106, w: 18, h: 13, d: 18, color: '#0ea5e9', roofColor: '#0c4a6e', entranceX: 66, entranceZ: -106 });
+
+        // 5. Far North Boulevard Area (z ~ -156)
+        this._addBuilding({ id: 'museum', name: 'City Museum', icon: '🏛️', zone: 'Education Area', x: 26, z: -156, w: 20, h: 15, d: 15, color: '#a855f7', roofColor: '#581c87', entranceX: 26, entranceZ: -145 });
+        this._addBuilding({ id: 'stadium', name: 'Sports Stadium', icon: '🏟️', zone: 'City Center', x: -30, z: -156, w: 24, h: 14, d: 16, color: '#06b6d4', roofColor: '#155e75', entranceX: -30, entranceZ: -145, cols: 6, rows: 2 });
       }
 
       _buildTrafficLights() {
-        const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5 });
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5, roughness: 0.5 });
         const boxMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
-        const intersections = [
-          { x: 0, z: 40 }, { x: 0, z: -20 }, { x: 0, z: -80 },
-          { x: -60, z: 40 }, { x: -60, z: -20 }, { x: -60, z: -80 },
-          { x: 60, z: 40 }, { x: 60, z: -20 }, { x: 60, z: -80 }
+        const coords = [
+          [-9, 31], [9, 49], [-9, -29], [9, -11],
+          [-9, -89], [9, -71], [-69, -29], [69, -29],
+          [-69, 31], [69, 31], [-9, -149], [9, -131]
         ];
 
-        intersections.forEach((pos, idx) => {
+        coords.forEach(([x, z], idx) => {
           const g = new THREE.Group();
           const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 6.2, 8), poleMat);
           pole.position.y = 3.1;
-          const head = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.2, 0.85), boxMat);
+          const head = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.0, 0.8), boxMat);
           head.position.y = 5.4;
 
-          const redMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
-          const greenMat = new THREE.MeshBasicMaterial({ color: 0x166534 });
-          const redBulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), redMat);
-          redBulb.position.set(0, 5.95, 0.44);
-          const greenBulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), greenMat);
-          greenBulb.position.set(0, 4.9, 0.44);
+          const redL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+          redL.position.set(0, 6.0, 0.35);
+          const yellowL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+          yellowL.position.set(0, 5.4, 0.35);
+          const greenL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
+          greenL.position.set(0, 4.8, 0.35);
 
-          g.add(pole, head, redBulb, greenBulb);
-          g.position.set(pos.x + 7.4, 0, pos.z + 7.4);
+          g.add(pole, head, redL, yellowL, greenL);
+          g.position.set(x, 0, z);
           this.scene.add(g);
-          this.trafficLights.push({ redMat, greenMat, phaseOffset: idx * 2.1 });
+          this.trafficLights.push({ redL, yellowL, greenL, offset: idx * 1.3 });
+        });
+      }
+
+      _createStreetSignTexture(label, bgColor = '#065f46') {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 64;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = bgColor;
+        ctx.fillRect(0, 0, 256, 64);
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(4, 4, 248, 56);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 24px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, 128, 33);
+        const tex = new THREE.CanvasTexture(c);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      _buildStreetSigns() {
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6, roughness: 0.4 });
+        const avenues = [
+          { x: -60, name: 'WEST AVE' },
+          { x: 0, name: 'MAIN AVE' },
+          { x: 60, name: 'EAST AVE' }
+        ];
+        const streets = [
+          { z: 40, name: 'SOUTH ST' },
+          { z: -20, name: 'CENTRAL ST' },
+          { z: -80, name: 'NORTH ST' },
+          { z: -140, name: 'FAR NORTH BLVD' }
+        ];
+
+        const aveTextures = {};
+        avenues.forEach((a) => { aveTextures[a.name] = this._createStreetSignTexture(a.name, '#065f46'); });
+        const stTextures = {};
+        streets.forEach((s) => { stTextures[s.name] = this._createStreetSignTexture(s.name, '#1e40af'); });
+
+        avenues.forEach((ave) => {
+          streets.forEach((st) => {
+            const g = new THREE.Group();
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 4.4, 8), poleMat);
+            pole.position.y = 2.2;
+
+            // Blade along Z-axis for Avenue name
+            const aveMat = new THREE.MeshStandardMaterial({ map: aveTextures[ave.name], roughness: 0.5 });
+            const aveBlade = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.52, 2.3), aveMat);
+            aveBlade.position.set(0, 4.15, 0);
+
+            // Blade along X-axis for Street name
+            const stMat = new THREE.MeshStandardMaterial({ map: stTextures[st.name], roughness: 0.5 });
+            const stBlade = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.52, 0.14), stMat);
+            stBlade.position.set(0, 3.62, 0);
+
+            g.add(pole, aveBlade, stBlade);
+            g.position.set(ave.x + 8.6, 0, st.z + 8.6);
+            this.scene.add(g);
+          });
         });
       }
 
       _buildTreesAndProps() {
-        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f });
-        const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d });
-        const coords = [
-          [-10, 50], [10, 50], [-10, 12], [10, 12], [-10, -34], [10, -34], [-10, -68], [10, -68],
-          [-50, 50], [-70, 50], [-50, -34], [-70, -34], [50, 50], [70, 50], [50, -34], [70, -34],
-          [-34, -42], [-14, -58], [-34, -58], [44, -92], [-44, -92], [12, -132], [-12, -132]
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+        const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85 });
+        const treeSpots = [
+          [-11, 50], [11, 50], [-11, 14], [11, 14], [-11, -34], [11, -34],
+          [-11, -64], [11, -64], [-42, 31], [42, 31], [-42, -29], [42, -29],
+          [-42, -89], [42, -89], [-71, 10], [71, 10], [-71, -70], [71, -70],
+          [-16, -42], [-32, -42], [-16, -54], [-32, -54], [-11, -118], [11, -118]
         ];
 
-        coords.forEach(([x, z]) => {
+        treeSpots.forEach(([x, z]) => {
           const g = new THREE.Group();
-          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 2.6, 7), trunkMat);
-          trunk.position.y = 1.3;
-          const crown = new THREE.Mesh(new THREE.ConeGeometry(2.1, 4.2, 8), leafMat);
-          crown.position.y = 4.1;
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 2.4, 7), trunkMat);
+          trunk.position.y = 1.2;
+          const crown = new THREE.Mesh(new THREE.ConeGeometry(2.0, 4.2, 8), leafMat);
+          crown.position.y = 3.9;
           crown.castShadow = true;
           g.add(trunk, crown);
           g.position.set(x, 0, z);
@@ -2148,90 +2266,91 @@ RULES:
       }
 
       _buildVehicles() {
-        const colors = [0xef4444, 0x3b82f6, 0xf59e0b, 0x10b981, 0x8b5cf6, 0xec4899];
-        const paths = [
-          { axis: 'z', fixed: 2.6, dir: -1, min: -155, max: 78, speed: 12 },
-          { axis: 'z', fixed: -2.6, dir: 1, min: -155, max: 78, speed: 11 },
-          { axis: 'z', fixed: -57.4, dir: -1, min: -155, max: 78, speed: 10 },
-          { axis: 'z', fixed: 62.6, dir: 1, min: -155, max: 78, speed: 11 },
-          { axis: 'x', fixed: 42.6, dir: 1, min: -90, max: 90, speed: 10 },
-          { axis: 'x', fixed: -22.6, dir: -1, min: -90, max: 90, speed: 12 },
-          { axis: 'x', fixed: -77.4, dir: 1, min: -90, max: 90, speed: 11 }
+        const colors = [0xef4444, 0x3b82f6, 0xf59e0b, 0x10b981, 0xa855f7, 0xf97316];
+        const lanes = [
+          { axis: 'z', fixed: 2.6, dir: -1, min: -162, max: 78, speed: 12 },
+          { axis: 'z', fixed: -2.6, dir: 1, min: -162, max: 78, speed: 11 },
+          { axis: 'z', fixed: -57.4, dir: -1, min: -162, max: 78, speed: 10 },
+          { axis: 'z', fixed: 62.6, dir: 1, min: -162, max: 78, speed: 10.5 },
+          { axis: 'x', fixed: 42.6, dir: 1, min: -92, max: 92, speed: 10 },
+          { axis: 'x', fixed: -17.4, dir: -1, min: -92, max: 92, speed: 11 },
+          { axis: 'x', fixed: -77.4, dir: 1, min: -92, max: 92, speed: 12 },
+          { axis: 'x', fixed: -137.4, dir: -1, min: -92, max: 92, speed: 11 }
         ];
 
-        paths.forEach((p, i) => {
+        lanes.forEach((lane, i) => {
           const car = new THREE.Group();
-          const body = new THREE.Mesh(
-            new THREE.BoxGeometry(2.1, 1.0, 4.2),
-            new THREE.MeshStandardMaterial({ color: colors[i % colors.length], roughness: 0.4 })
-          );
-          body.position.y = 0.85;
-          body.castShadow = true;
-          const cabin = new THREE.Mesh(
-            new THREE.BoxGeometry(1.75, 0.75, 2.2),
-            new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25 })
-          );
-          cabin.position.set(0, 1.6, -0.2);
-          car.add(body, cabin);
+          const bodyMat = new THREE.MeshStandardMaterial({ color: colors[i % colors.length], roughness: 0.4 });
+          const cabinMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.2 });
+          const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
 
-          if (p.axis === 'z') {
-            car.position.set(p.fixed, 0, p.min + Math.random() * (p.max - p.min));
-            car.rotation.y = p.dir > 0 ? 0 : Math.PI;
+          const body = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.9, 4.2), bodyMat);
+          body.position.y = 0.75;
+          body.castShadow = true;
+          const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.75, 2.2), cabinMat);
+          cabin.position.set(0, 1.5, -0.2);
+
+          [[-1.05, 0.4, 1.3], [1.05, 0.4, 1.3], [-1.05, 0.4, -1.3], [1.05, 0.4, -1.3]].forEach(([wx, wy, wz]) => {
+            const w = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.3, 10), wheelMat);
+            w.rotation.z = Math.PI / 2;
+            w.position.set(wx, wy, wz);
+            car.add(w);
+          });
+
+          car.add(body, cabin);
+          const pos = lane.min + Math.random() * (lane.max - lane.min);
+          if (lane.axis === 'z') {
+            car.position.set(lane.fixed, 0.08, pos);
+            car.rotation.y = lane.dir > 0 ? 0 : Math.PI;
           } else {
-            car.position.set(p.min + Math.random() * (p.max - p.min), 0, p.fixed);
-            car.rotation.y = p.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+            car.position.set(pos, 0.08, lane.fixed);
+            car.rotation.y = lane.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
           }
-          car.userData = p;
           this.scene.add(car);
-          this.vehicles.push(car);
+          this.vehicles.push({ mesh: car, lane });
         });
       }
 
       _buildPedestrians() {
-        const shirtColors = [0xf43f5e, 0x0ea5e9, 0x10b981, 0xa855f7, 0xf59e0b, 0x14b8a6];
-        for (let i = 0; i < 8; i++) {
-          const ped = new THREE.Group();
-          const torso = new THREE.Mesh(
-            new THREE.BoxGeometry(0.65, 1.0, 0.35),
-            new THREE.MeshStandardMaterial({ color: shirtColors[i % shirtColors.length] })
-          );
-          torso.position.y = 1.35;
-          const head = new THREE.Mesh(
-            new THREE.SphereGeometry(0.28, 10, 10),
-            new THREE.MeshStandardMaterial({ color: 0xfde68a })
-          );
-          head.position.y = 2.15;
-          const legs = new THREE.Mesh(
-            new THREE.BoxGeometry(0.55, 0.85, 0.32),
-            new THREE.MeshStandardMaterial({ color: 0x1e293b })
-          );
-          legs.position.y = 0.45;
-          ped.add(torso, head, legs);
+        const shirtColors = [0xf43f5e, 0x0ea5e9, 0x10b981, 0xf59e0b, 0x8b5cf6];
+        const paths = [
+          { axis: 'z', fixed: 7.2, min: -120, max: 65, dir: -1 },
+          { axis: 'z', fixed: -7.2, min: -120, max: 65, dir: 1 },
+          { axis: 'x', fixed: -12.8, min: -70, max: 70, dir: 1 },
+          { axis: 'x', fixed: 32.8, min: -70, max: 70, dir: -1 },
+          { axis: 'z', fixed: -52.8, min: -120, max: 40, dir: 1 },
+          { axis: 'z', fixed: 52.8, min: -120, max: 40, dir: -1 }
+        ];
 
-          const xSide = (i % 2 === 0 ? -6.8 : 6.8) + (i > 5 ? 60 : i > 3 ? -60 : 0);
-          ped.position.set(xSide, 0, -120 + i * 28);
-          ped.userData = { dir: i % 2 === 0 ? 1 : -1, speed: 2.2 + (i % 3) * 0.5, minZ: -135, maxZ: 70 };
-          this.scene.add(ped);
-          this.pedestrians.push(ped);
-        }
+        paths.forEach((p, idx) => {
+          const g = new THREE.Group();
+          const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), new THREE.MeshStandardMaterial({ color: 0xfdba74 }));
+          head.position.y = 1.65;
+          const torso = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, 0.3), new THREE.MeshStandardMaterial({ color: shirtColors[idx % shirtColors.length] }));
+          torso.position.y = 1.05;
+          const legL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.65, 0.2), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+          legL.position.set(-0.14, 0.35, 0);
+          const legR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.65, 0.2), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+          legR.position.set(0.14, 0.35, 0);
+          g.add(head, torso, legL, legR);
+
+          const startPos = p.min + Math.random() * (p.max - p.min);
+          if (p.axis === 'z') g.position.set(p.fixed, 0.12, startPos);
+          else g.position.set(startPos, 0.12, p.fixed);
+          this.scene.add(g);
+          this.pedestrians.push({ mesh: g, legL, legR, path: p, phase: Math.random() * 6 });
+        });
       }
 
       _buildTargetBeacon() {
         this.beaconGroup = new THREE.Group();
         const ring = new THREE.Mesh(
-          new THREE.RingGeometry(2.8, 4.0, 28),
-          new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+          new THREE.RingGeometry(2.2, 3.1, 28),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.78 })
         );
         ring.rotation.x = -Math.PI / 2;
-        ring.position.y = 0.28;
-
-        const pillar = new THREE.Mesh(
-          new THREE.CylinderGeometry(1.1, 2.2, 22, 16, 1, true),
-          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.24, side: THREE.DoubleSide })
-        );
-        pillar.position.y = 11;
-
-        this.beaconGroup.add(ring, pillar);
+        ring.position.y = 0.22;
+        this.beaconGroup.add(ring);
         this.beaconGroup.visible = false;
         this.scene.add(this.beaconGroup);
       }
@@ -2252,12 +2371,36 @@ RULES:
       }
 
       getZoneName(x, z) {
-        if (z > 48) return 'Residential Area';
-        if (x < -30 && z < -25) return 'Public Service Area';
-        if (x > 25 && z > -75 && z < 10) return 'Education Area';
-        if (z < -120) return 'North District';
-        if (Math.abs(x) < 35 && z < -25 && z > -85) return 'City Center';
+        if (z > 22) return 'Residential Area';
+        if (x < -38 && z < -20 && z > -95) return 'Public Service Area';
+        if (x > 10 && z <= 10 && z >= -75) return 'Education Area';
+        if (x < 0 && z <= -30 && z >= -70) return 'City Center';
+        if (z < -125) return 'Northern Cultural & Sports District';
         return 'Commercial Area';
+      }
+
+      getCurrentRoadName(x, z) {
+        const avenues = [
+          { x: -60, name: 'West Avenue' },
+          { x: 0, name: 'Main Avenue' },
+          { x: 60, name: 'East Avenue' }
+        ];
+        const streets = [
+          { z: 40, name: 'South Street' },
+          { z: -20, name: 'Central Street' },
+          { z: -80, name: 'North Street' },
+          { z: -140, name: 'Far North Boulevard' }
+        ];
+
+        const onAve = avenues.find((a) => Math.abs(x - a.x) <= 8.5);
+        const onSt = streets.find((s) => Math.abs(z - s.z) <= 8.5);
+
+        if (onAve && onSt) return `${onAve.name} × ${onSt.name}`;
+        if (onAve) return onAve.name;
+        if (onSt) return onSt.name;
+
+        const nearAve = AIQuestionGenerator._nearestAvenue(x);
+        return `Near ${nearAve.name}`;
       }
 
       isColliding(x, z) {
@@ -2274,504 +2417,583 @@ RULES:
       }
 
       update(dt, elapsed) {
-        // Animate clouds
-        this.clouds.forEach((c) => {
+        // Clouds drift
+        for (const c of this.clouds) {
           c.position.x += c.userData.speed * dt;
           if (c.position.x > 160) c.position.x = -160;
-        });
+        }
 
-        // Animate traffic lights
-        this.trafficLights.forEach((tl) => {
-          const cycle = (elapsed + tl.phaseOffset) % 10;
-          const isGreen = cycle < 5;
-          tl.redMat.color.setHex(isGreen ? 0x450a0a : 0xef4444);
-          tl.greenMat.color.setHex(isGreen ? 0x22c55e : 0x052e16);
-        });
+        // Traffic lights cycle
+        for (const tl of this.trafficLights) {
+          const cycle = (elapsed + tl.offset) % 9;
+          tl.redL.visible = cycle < 3.5;
+          tl.yellowL.visible = cycle >= 3.5 && cycle < 4.5;
+          tl.greenL.visible = cycle >= 4.5;
+        }
 
-        // Animate vehicles
-        this.vehicles.forEach((car) => {
-          const p = car.userData;
-          if (p.axis === 'z') {
-            car.position.z += p.dir * p.speed * dt;
-            if (car.position.z > p.max) car.position.z = p.min;
-            if (car.position.z < p.min) car.position.z = p.max;
+        // Vehicles move
+        for (const v of this.vehicles) {
+          const l = v.lane;
+          if (l.axis === 'z') {
+            v.mesh.position.z += l.dir * l.speed * dt;
+            if (l.dir > 0 && v.mesh.position.z > l.max) v.mesh.position.z = l.min;
+            if (l.dir < 0 && v.mesh.position.z < l.min) v.mesh.position.z = l.max;
           } else {
-            car.position.x += p.dir * p.speed * dt;
-            if (car.position.x > p.max) car.position.x = p.min;
-            if (car.position.x < p.min) car.position.x = p.max;
+            v.mesh.position.x += l.dir * l.speed * dt;
+            if (l.dir > 0 && v.mesh.position.x > l.max) v.mesh.position.x = l.min;
+            if (l.dir < 0 && v.mesh.position.x < l.min) v.mesh.position.x = l.max;
           }
-        });
+        }
 
-        // Animate pedestrians
-        this.pedestrians.forEach((ped) => {
-          const u = ped.userData;
-          ped.position.z += u.dir * u.speed * dt;
-          if (ped.position.z > u.maxZ) { u.dir = -1; ped.rotation.y = Math.PI; }
-          if (ped.position.z < u.minZ) { u.dir = 1; ped.rotation.y = 0; }
-        });
+        // Pedestrians walk
+        for (const p of this.pedestrians) {
+          const l = p.path;
+          const speed = 2.4;
+          p.phase += dt * 7;
+          p.legL.rotation.x = Math.sin(p.phase) * 0.55;
+          p.legR.rotation.x = -Math.sin(p.phase) * 0.55;
+          if (l.axis === 'z') {
+            p.mesh.position.z += l.dir * speed * dt;
+            if (p.mesh.position.z > l.max || p.mesh.position.z < l.min) l.dir *= -1;
+            p.mesh.rotation.y = l.dir > 0 ? 0 : Math.PI;
+          } else {
+            p.mesh.position.x += l.dir * speed * dt;
+            if (p.mesh.position.x > l.max || p.mesh.position.x < l.min) l.dir *= -1;
+            p.mesh.rotation.y = l.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+          }
+        }
 
-        // Pulse target beacon
+        // Beacon pulse
         if (this.beaconGroup && this.beaconGroup.visible) {
-          this.beaconGroup.rotation.y += dt * 1.4;
-          const s = 1 + Math.sin(elapsed * 4) * 0.1;
-          this.beaconGroup.children[0].scale.set(s, s, 1);
+          const s = 1 + Math.sin(elapsed * 4) * 0.14;
+          this.beaconGroup.scale.set(s, 1, s);
         }
       }
     }
 
     /* =========================================================================
-       MODULE 5: 3D THIRD-PERSON CHARACTER CONTROLLER
+       MODULE 5: 3D CHARACTER CONTROLLER (Third-Person View & Skeletal Motion)
        ========================================================================= */
     class CharacterController {
-      constructor(scene, world, audio) {
+      constructor(scene, camera, world, audio) {
         this.scene = scene;
+        this.camera = camera;
         this.world = world;
         this.audio = audio;
 
         this.group = new THREE.Group();
-        this.yaw = 0; // 0 faces -Z (North)
-        this.targetYaw = 0;
+        this.yaw = 0; // 0 = facing North (-Z)
         this.speed = 0;
-        this.strafeSpeed = 0;
-        this.animTime = 0;
-        this.moveSensitivity = 1.0;
+        this.maxWalkSpeed = 14.5;
+        this.turnSpeed = 2.2;
+        this.walkCycle = 0;
+        this.state = 'IDLE';
 
-        this._buildCharacterMesh();
+        this._buildModel();
         this.resetPosition();
         this.scene.add(this.group);
+
+        this.camCurrentPos = new THREE.Vector3(0, 6.5, 84);
+        this.camLookTarget = new THREE.Vector3(0, 2, 70);
       }
 
-      _buildCharacterMesh() {
-        const skin = new THREE.MeshStandardMaterial({ color: 0xf6c8a8, roughness: 0.7 });
-        const shirt = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.6 });
-        const pants = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
-        const shoes = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
-        const bagMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.6 });
-        const hairMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 });
+      _buildModel() {
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xfdba74, roughness: 0.7 });
+        const hairMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 });
+        const jacketMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.6 });
+        const packMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.7 });
+        const pantsMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 });
+        const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
 
-        this.bodyPivot = new THREE.Group();
-        this.group.add(this.bodyPivot);
+        this.bodyRoot = new THREE.Group();
+        this.group.add(this.bodyRoot);
 
         // Torso
-        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.15, 0.5), shirt);
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.05, 0.48), jacketMat);
         torso.position.y = 1.55;
         torso.castShadow = true;
-        this.bodyPivot.add(torso);
+        this.bodyRoot.add(torso);
 
-        // Backpack (visible in third-person behind view)
-        const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.82, 0.28), bagMat);
-        backpack.position.set(0, 1.58, 0.36);
+        // Backpack (visible from third-person rear view)
+        const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.72, 0.28), packMat);
+        backpack.position.set(0, 1.58, 0.34);
         backpack.castShadow = true;
-        this.bodyPivot.add(backpack);
+        this.bodyRoot.add(backpack);
 
         // Head & Hair
-        const head = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.62), skin);
-        head.position.y = 2.48;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 14), skinMat);
+        head.position.y = 2.42;
         head.castShadow = true;
-        const hair = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.24, 0.66), hairMat);
-        hair.position.y = 2.74;
-        this.bodyPivot.add(head, hair);
+        this.bodyRoot.add(head);
 
-        // Limbs (pivoted at joints)
+        const hair = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), hairMat);
+        hair.position.set(0, 2.48, 0.03);
+        this.bodyRoot.add(hair);
+
+        // Arms (pivoted at shoulders)
         this.leftArm = new THREE.Group();
-        this.leftArm.position.set(-0.62, 2.02, 0);
-        const laMesh = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.95, 0.26), shirt);
-        laMesh.position.y = -0.42;
-        this.leftArm.add(laMesh);
+        this.leftArm.position.set(-0.58, 1.98, 0);
+        const lArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.85, 0.25), jacketMat);
+        lArmMesh.position.y = -0.36;
+        lArmMesh.castShadow = true;
+        this.leftArm.add(lArmMesh);
+        this.bodyRoot.add(this.leftArm);
 
         this.rightArm = new THREE.Group();
-        this.rightArm.position.set(0.62, 2.02, 0);
-        const raMesh = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.95, 0.26), shirt);
-        raMesh.position.y = -0.42;
-        this.rightArm.add(raMesh);
+        this.rightArm.position.set(0.58, 1.98, 0);
+        const rArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.85, 0.25), jacketMat);
+        rArmMesh.position.y = -0.36;
+        rArmMesh.castShadow = true;
+        this.rightArm.add(rArmMesh);
+        this.bodyRoot.add(this.rightArm);
 
+        // Legs (pivoted at hips)
         this.leftLeg = new THREE.Group();
-        this.leftLeg.position.set(-0.26, 0.98, 0);
-        const llMesh = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.86, 0.34), pants);
-        llMesh.position.y = -0.42;
-        const lShoe = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.18, 0.48), shoes);
-        lShoe.position.set(0, -0.88, -0.06);
-        this.leftLeg.add(llMesh, lShoe);
+        this.leftLeg.position.set(-0.22, 1.0, 0);
+        const lLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.88, 0.3), pantsMat);
+        lLegMesh.position.y = -0.42;
+        lLegMesh.castShadow = true;
+        const lShoe = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 0.46), shoeMat);
+        lShoe.position.set(0, -0.9, -0.06);
+        this.leftLeg.add(lLegMesh, lShoe);
+        this.bodyRoot.add(this.leftLeg);
 
         this.rightLeg = new THREE.Group();
-        this.rightLeg.position.set(0.26, 0.98, 0);
-        const rlMesh = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.86, 0.34), pants);
-        rlMesh.position.y = -0.42;
-        const rShoe = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.18, 0.48), shoes);
-        rShoe.position.set(0, -0.88, -0.06);
-        this.rightLeg.add(rlMesh, rShoe);
-
-        this.bodyPivot.add(this.leftArm, this.rightArm, this.leftLeg, this.rightLeg);
+        this.rightLeg.position.set(0.22, 1.0, 0);
+        const rLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.88, 0.3), pantsMat);
+        rLegMesh.position.y = -0.42;
+        rLegMesh.castShadow = true;
+        const rShoe = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 0.46), shoeMat);
+        rShoe.position.set(0, -0.9, -0.06);
+        this.rightLeg.add(rLegMesh, rShoe);
+        this.bodyRoot.add(this.rightLeg);
       }
 
       resetPosition() {
         this.group.position.set(0, 0.12, 72);
         this.yaw = 0;
-        this.targetYaw = 0;
         this.speed = 0;
-        this.strafeSpeed = 0;
-        this.group.rotation.y = 0;
+        this.state = 'IDLE';
+        this.group.rotation.y = this.yaw;
       }
 
-      update(dt, input) {
-        const maxSpeed = 13.5 * this.moveSensitivity;
-        const turnSpeed = 2.0 * this.moveSensitivity;
-
+      update(dt, input, moveSens = 1.0) {
         if (input.stop) {
-          this.speed *= Math.max(0, 1 - dt * 10);
-          this.strafeSpeed *= Math.max(0, 1 - dt * 10);
+          this.speed = THREE.MathUtils.lerp(this.speed, 0, Math.min(1, dt * 12));
+          this.state = 'STOP';
         } else {
-          const desiredForward = (input.forward ? 1 : 0) - (input.backward ? 0.65 : 0);
-          const desiredStrafe = (input.strafeRight ? 1 : 0) - (input.strafeLeft ? 1 : 0);
-          const desiredTurn = (input.turnLeft ? 1 : 0) - (input.turnRight ? 1 : 0);
+          // Turning
+          if (input.turnLeft) {
+            this.yaw += this.turnSpeed * moveSens * dt;
+          }
+          if (input.turnRight) {
+            this.yaw -= this.turnSpeed * moveSens * dt;
+          }
 
-          this.targetYaw += desiredTurn * turnSpeed * dt;
-          this.speed += (desiredForward * maxSpeed - this.speed) * Math.min(1, dt * 8);
-          this.strafeSpeed += (desiredStrafe * maxSpeed * 0.65 - this.strafeSpeed) * Math.min(1, dt * 8);
+          // Forward / Backward velocity
+          let targetSpeed = 0;
+          if (input.forward) targetSpeed = this.maxWalkSpeed * moveSens;
+          else if (input.backward) targetSpeed = -this.maxWalkSpeed * 0.6 * moveSens;
+
+          this.speed = THREE.MathUtils.lerp(this.speed, targetSpeed, Math.min(1, dt * 8));
+
+          // Lateral strafe (from leaning left/right in motion mode)
+          const strafeSpeed = (input.strafe || 0) * 6.5 * moveSens;
+
+          const forwardX = -Math.sin(this.yaw);
+          const forwardZ = -Math.cos(this.yaw);
+          const rightX = Math.cos(this.yaw);
+          const rightZ = -Math.sin(this.yaw);
+
+          const dx = (forwardX * this.speed + rightX * strafeSpeed) * dt;
+          const dz = (forwardZ * this.speed + rightZ * strafeSpeed) * dt;
+
+          const nextX = this.group.position.x + dx;
+          const nextZ = this.group.position.z + dz;
+
+          if (!this.world.isColliding(nextX, this.group.position.z)) {
+            this.group.position.x = nextX;
+          }
+          if (!this.world.isColliding(this.group.position.x, nextZ)) {
+            this.group.position.z = nextZ;
+          }
+
+          if (Math.abs(this.speed) > 1.2) {
+            this.state = this.speed > 0 ? 'WALKING' : 'BACKING';
+          } else if (input.turnLeft) {
+            this.state = 'TURN LEFT';
+          } else if (input.turnRight) {
+            this.state = 'TURN RIGHT';
+          } else if (Math.abs(strafeSpeed) > 0.5) {
+            this.state = strafeSpeed < 0 ? 'MOVE LEFT' : 'MOVE RIGHT';
+          } else {
+            this.state = 'IDLE';
+          }
         }
 
-        this.yaw += (this.targetYaw - this.yaw) * Math.min(1, dt * 10);
         this.group.rotation.y = this.yaw;
 
-        // Forward vector (-sin(yaw), -cos(yaw))
-        const fx = -Math.sin(this.yaw);
-        const fz = -Math.cos(this.yaw);
-        const rx = Math.cos(this.yaw);
-        const rz = -Math.sin(this.yaw);
-
-        const dx = (fx * this.speed + rx * this.strafeSpeed) * dt;
-        const dz = (fz * this.speed + rz * this.strafeSpeed) * dt;
-
-        const nextX = this.group.position.x + dx;
-        const nextZ = this.group.position.z + dz;
-
-        if (!this.world.isColliding(nextX, this.group.position.z)) {
-          this.group.position.x = nextX;
-        }
-        if (!this.world.isColliding(this.group.position.x, nextZ)) {
-          this.group.position.z = nextZ;
-        }
-
-        // Skeletal-style procedural walk animation
-        const moveMag = Math.hypot(this.speed, this.strafeSpeed);
-        if (moveMag > 0.6) {
-          this.animTime += dt * (4.5 + moveMag * 0.45);
-          const swing = Math.sin(this.animTime) * 0.68;
+        // Skeletal limb animation
+        const absSpd = Math.abs(this.speed);
+        if (absSpd > 0.8) {
+          this.walkCycle += dt * absSpd * 0.85;
+          const swing = Math.sin(this.walkCycle) * 0.68;
           this.leftLeg.rotation.x = swing;
           this.rightLeg.rotation.x = -swing;
-          this.leftArm.rotation.x = -swing * 0.85;
-          this.rightArm.rotation.x = swing * 0.85;
-          this.bodyPivot.position.y = Math.abs(Math.sin(this.animTime * 2)) * 0.12;
+          this.leftArm.rotation.x = -swing * 0.75;
+          this.rightArm.rotation.x = swing * 0.75;
+          this.bodyRoot.position.y = Math.abs(Math.sin(this.walkCycle)) * 0.11;
           this.audio.playFootstep();
         } else {
-          this.leftLeg.rotation.x *= 0.82;
-          this.rightLeg.rotation.x *= 0.82;
-          this.leftArm.rotation.x *= 0.82;
-          this.rightArm.rotation.x *= 0.82;
-          this.bodyPivot.position.y *= 0.82;
+          this.leftLeg.rotation.x = THREE.MathUtils.lerp(this.leftLeg.rotation.x, 0, dt * 10);
+          this.rightLeg.rotation.x = THREE.MathUtils.lerp(this.rightLeg.rotation.x, 0, dt * 10);
+          this.leftArm.rotation.x = THREE.MathUtils.lerp(this.leftArm.rotation.x, 0, dt * 10);
+          this.rightArm.rotation.x = THREE.MathUtils.lerp(this.rightArm.rotation.x, 0, dt * 10);
+          this.bodyRoot.position.y = THREE.MathUtils.lerp(this.bodyRoot.position.y, 0, dt * 10);
         }
-      }
 
-      updateCamera(camera, dt) {
-        const dist = 10.5;
-        const height = 5.2;
-        const desiredPos = new THREE.Vector3(
-          this.group.position.x + Math.sin(this.yaw) * dist,
-          this.group.position.y + height,
-          this.group.position.z + Math.cos(this.yaw) * dist
+        // Smooth Third-Person Camera follow behind character
+        const camDist = 11.5;
+        const camHeight = 5.4;
+        const desiredCamPos = new THREE.Vector3(
+          this.group.position.x + Math.sin(this.yaw) * camDist,
+          this.group.position.y + camHeight,
+          this.group.position.z + Math.cos(this.yaw) * camDist
         );
-        camera.position.lerp(desiredPos, Math.min(1, dt * 6.5));
+        this.camCurrentPos.lerp(desiredCamPos, Math.min(1, dt * 6.5));
+        this.camera.position.copy(this.camCurrentPos);
 
-        const lookAtTarget = new THREE.Vector3(
+        const desiredLook = new THREE.Vector3(
           this.group.position.x - Math.sin(this.yaw) * 4.5,
-          this.group.position.y + 2.2,
+          this.group.position.y + 2.1,
           this.group.position.z - Math.cos(this.yaw) * 4.5
         );
-        camera.lookAt(lookAtTarget);
+        this.camLookTarget.lerp(desiredLook, Math.min(1, dt * 8));
+        this.camera.lookAt(this.camLookTarget);
       }
     }
 
     /* =========================================================================
-       MODULE 6: PID CAMERA & MEDIAPIPE POSE CONTROLLER
+       MODULE 6: POSE CONTROLLER (PID Camera + MediaPipe Pose Landmarker)
        ========================================================================= */
     class PoseController {
-      constructor(onStatusChange) {
-        this.onStatusChange = onStatusChange;
+      constructor(storage, onToast) {
+        this.storage = storage;
+        this.onToast = onToast;
         this.video = document.getElementById('pid-camera-video');
         this.calibCanvas = document.getElementById('calib-canvas');
+        this.calibCtx = this.calibCanvas ? this.calibCanvas.getContext('2d') : null;
         this.pipCanvas = document.getElementById('pip-camera-canvas');
+        this.pipCtx = this.pipCanvas ? this.pipCanvas.getContext('2d') : null;
 
         this.stream = null;
         this.landmarker = null;
-        this.isRunning = false;
-        this.isCalibrated = false;
+        this.active = false;
+        this.calibrated = false;
+        this.calibrating = false;
+        this.calibStep = 0;
+        this.bodyVisible = false;
 
-        this.sensitivity = 1.0;
-        this.detConfidence = 0.55;
-        this.trkConfidence = 0.55;
+        this.centerX = 0.5;
+        this.prevAnkleDiff = 0;
+        this.stepEnergy = 0;
+        this.lastMotionTime = 0;
+        this.lastPoseProcessTime = 0;
+        this.handHold = { left: 0, right: 0, both: 0 };
 
-        this.baselineCenterX = 0.5;
-        this.kneeHistory = [];
-        this.lastProcessTime = 0;
-
-        this.calibSteps = { visible: false, leftHand: false, rightHand: false, walk: false };
-        this.motionOutput = {
+        this.motionInput = {
           forward: false,
-          strafeLeft: false,
-          strafeRight: false,
+          backward: false,
           turnLeft: false,
           turnRight: false,
+          strafe: 0,
           stop: false,
-          label: 'IDLE',
-          detected: false
+          label: 'IDLE'
         };
       }
 
       async startCamera() {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          throw new Error('Browser tidak mendukung akses kamera.');
+          this.onToast('Kamera tidak tersedia di browser ini. Gunakan Touch Mode.', 'warn');
+          return false;
         }
-
-        this.stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 640 }, height: { ideal: 360 }, facingMode: 'user' },
-          audio: false
-        });
-        this.video.srcObject = this.stream;
-        await this.video.play();
-
-        this.onStatusChange('Loading AI Pose Model...');
         try {
-          const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
-          const fileset = await vision.FilesetResolver.forVisionTasks(
-            'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
-          );
-          this.landmarker = await vision.PoseLandmarker.createFromOptions(fileset, {
-            baseOptions: {
-              modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
-              delegate: 'GPU'
-            },
-            runningMode: 'VIDEO',
-            numPoses: 1,
-            minPoseDetectionConfidence: this.detConfidence,
-            minPosePresenceConfidence: this.detConfidence,
-            minTrackingConfidence: this.trkConfidence
+          this.stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 640 }, height: { ideal: 360 }, facingMode: 'user' },
+            audio: false
           });
-        } catch (err) {
-          console.warn('MediaPipe GPU init failed, retrying CPU:', err);
-          const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
-          const fileset = await vision.FilesetResolver.forVisionTasks(
-            'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
-          );
-          this.landmarker = await vision.PoseLandmarker.createFromOptions(fileset, {
-            baseOptions: {
-              modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'
-            },
-            runningMode: 'VIDEO',
-            numPoses: 1,
-            minPoseDetectionConfidence: this.detConfidence,
-            minPosePresenceConfidence: this.detConfidence,
-            minTrackingConfidence: this.trkConfidence
-          });
-        }
+          this.video.srcObject = this.stream;
+          await this.video.play();
+          this.active = true;
 
-        this.isRunning = true;
-        this.onStatusChange('Camera Active');
-        return true;
+          // Load MediaPipe Pose Landmarker dynamically from CDN
+          if (!this.landmarker) {
+            try {
+              const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+              const fileset = await vision.FilesetResolver.forVisionTasks(
+                'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+              );
+              this.landmarker = await vision.PoseLandmarker.createFromOptions(fileset, {
+                baseOptions: {
+                  modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+                  delegate: 'GPU'
+                },
+                runningMode: 'VIDEO',
+                numPoses: 1,
+                minPoseDetectionConfidence: this.storage.state.settings.detConf,
+                minTrackingConfidence: this.storage.state.settings.trkConf
+              });
+            } catch (mpErr) {
+              console.warn('MediaPipe Pose failed to load, fallback to Touch Mode:', mpErr);
+              this.onToast('Model Pose MediaPipe tidak dapat dimuat (offline). Gunakan Touch Mode.', 'warn');
+            }
+          }
+
+          this.calibrating = true;
+          this.calibStep = 1;
+          this._updateCalibUI();
+          return true;
+        } catch (err) {
+          console.warn('Camera permission error:', err);
+          this.onToast('Izin kamera ditolak atau tidak ditemukan. Menggunakan Touch Mode.', 'warn');
+          return false;
+        }
       }
 
       stopCamera() {
-        this.isRunning = false;
+        this.active = false;
         if (this.stream) {
           this.stream.getTracks().forEach((t) => t.stop());
           this.stream = null;
         }
-        this.motionOutput.detected = false;
-        this.motionOutput.label = 'IDLE';
-        this.onStatusChange('Camera Off');
+        this.resetMotion();
       }
 
-      update(nowMs) {
-        if (!this.isRunning || !this.landmarker || this.video.readyState < 2) return;
-        // Throttle pose inference (~20 FPS) so 3D rendering stays silky smooth on PID
-        if (nowMs - this.lastProcessTime < 50) return;
-        this.lastProcessTime = nowMs;
+      resetMotion() {
+        this.motionInput.forward = false;
+        this.motionInput.backward = false;
+        this.motionInput.turnLeft = false;
+        this.motionInput.turnRight = false;
+        this.motionInput.strafe = 0;
+        this.motionInput.stop = false;
+        this.motionInput.label = 'IDLE';
+      }
 
-        let result = null;
+      update(now) {
+        if (!this.active || !this.video || this.video.readyState < 2) return;
+        // Limit pose inference to ~20 Hz so 3D rendering stays smooth on PID
+        if (now - this.lastPoseProcessTime < 50) return;
+        this.lastPoseProcessTime = now;
+
+        // Draw camera preview
+        if (this.calibrating && this.calibCtx) {
+          this.calibCtx.drawImage(this.video, 0, 0, this.calibCanvas.width, this.calibCanvas.height);
+        }
+        if (this.pipCtx && !document.getElementById('pip-camera-container').classList.contains('hidden')) {
+          this.pipCtx.drawImage(this.video, 0, 0, this.pipCanvas.width, this.pipCanvas.height);
+        }
+
+        if (!this.landmarker) return;
+
         try {
-          result = this.landmarker.detectForVideo(this.video, nowMs);
+          const result = this.landmarker.detectForVideo(this.video, now);
+          const lm = result && result.landmarks && result.landmarks[0];
+          if (!lm) {
+            this.bodyVisible = false;
+            this.resetMotion();
+            return;
+          }
+
+          // Key landmarks: 11 LShoulder, 12 RShoulder, 15 LWrist, 16 RWrist, 23 LHip, 24 RHip, 25 LKnee, 26 RKnee, 27 LAnkle, 28 RAnkle
+          const lSh = lm[11], rSh = lm[12];
+          const lWr = lm[15], rWr = lm[16];
+          const lHip = lm[23], rHip = lm[24];
+          const lKnee = lm[25], rKnee = lm[26];
+          const lAnk = lm[27], rAnk = lm[28];
+
+          const conf = this.storage.state.settings.detConf;
+          this.bodyVisible = (lSh.visibility > conf && rSh.visibility > conf && lHip.visibility > conf && rHip.visibility > conf);
+
+          // Draw skeleton dots on active preview
+          this._drawSkeleton(lm);
+
+          if (!this.bodyVisible) {
+            this.resetMotion();
+            return;
+          }
+
+          const sens = this.storage.state.settings.camSens;
+          const midX = (lSh.x + rSh.x + lHip.x + rHip.x) * 0.25;
+          const leftHandUp = lWr.y < lSh.y - 0.08;
+          const rightHandUp = rWr.y < rSh.y - 0.08;
+
+          // Detect alternating leg movement (walk in place)
+          const legDiff = (lKnee.y - rKnee.y) + (lAnk.y - rAnk.y) * 0.6;
+          const deltaLeg = Math.abs(legDiff - this.prevAnkleDiff);
+          this.prevAnkleDiff = legDiff;
+          if (deltaLeg > (0.025 / sens)) {
+            this.stepEnergy = Math.min(1, this.stepEnergy + 0.35);
+            this.lastMotionTime = now;
+          } else {
+            this.stepEnergy = Math.max(0, this.stepEnergy - 0.08);
+          }
+
+          // Calibration state machine
+          if (this.calibrating) {
+            if (this.calibStep === 1 && this.bodyVisible) {
+              this.centerX = midX;
+              this.calibStep = 2;
+              this._updateCalibUI();
+            } else if (this.calibStep === 2 && leftHandUp) {
+              this.calibStep = 3;
+              this._updateCalibUI();
+            } else if (this.calibStep === 3 && rightHandUp) {
+              this.calibStep = 4;
+              this._updateCalibUI();
+            } else if (this.calibStep === 4 && this.stepEnergy > 0.3) {
+              this.calibStep = 5;
+              this.calibrated = true;
+              this._updateCalibUI();
+            }
+            return;
+          }
+
+          // Gameplay motion interpretation with debounce & dead zone
+          this.handHold.both = (leftHandUp && rightHandUp) ? this.handHold.both + 1 : 0;
+          this.handHold.left = (leftHandUp && !rightHandUp) ? this.handHold.left + 1 : 0;
+          this.handHold.right = (rightHandUp && !leftHandUp) ? this.handHold.right + 1 : 0;
+
+          if (this.handHold.both >= 3) {
+            this.motionInput = { forward: false, backward: false, turnLeft: false, turnRight: false, strafe: 0, stop: true, label: 'STOP ✋' };
+            return;
+          }
+
+          const leanOffset = (midX - this.centerX) * sens;
+          let strafe = 0;
+          if (Math.abs(leanOffset) > 0.07) {
+            // Mirrored camera feed: shifting left in screen means +X in raw video
+            strafe = leanOffset > 0 ? -1 : 1;
+          }
+
+          const turnLeft = this.handHold.left >= 3;
+          const turnRight = this.handHold.right >= 3;
+          const forward = this.stepEnergy > 0.25 && (now - this.lastMotionTime < 900);
+
+          let label = 'IDLE';
+          if (turnLeft) label = 'TURN LEFT ↩️';
+          else if (turnRight) label = 'TURN RIGHT ↪️';
+          else if (forward) label = 'WALKING 🏃';
+          else if (strafe < 0) label = 'MOVE LEFT ⬅️';
+          else if (strafe > 0) label = 'MOVE RIGHT ➡️';
+
+          this.motionInput = { forward, backward: false, turnLeft, turnRight, strafe, stop: false, label };
         } catch {
-          return;
+          // Safe guard against transient MediaPipe frame errors
         }
-
-        const landmarks = result && result.landmarks && result.landmarks[0] ? result.landmarks[0] : null;
-        this._analyzePose(landmarks, nowMs);
-        this._drawPreview(this.calibCanvas, landmarks);
-        this._drawPreview(this.pipCanvas, landmarks);
       }
 
-      _analyzePose(lm, nowMs) {
-        const out = {
-          forward: false,
-          strafeLeft: false,
-          strafeRight: false,
-          turnLeft: false,
-          turnRight: false,
-          stop: false,
-          label: 'NO BODY',
-          detected: false
-        };
-
-        if (!lm) {
-          this.motionOutput = out;
-          return;
+      _drawSkeleton(lm) {
+        const targets = [];
+        if (this.calibrating && this.calibCtx) targets.push({ ctx: this.calibCtx, w: this.calibCanvas.width, h: this.calibCanvas.height });
+        if (this.pipCtx && !document.getElementById('pip-camera-container').classList.contains('hidden')) {
+          targets.push({ ctx: this.pipCtx, w: this.pipCanvas.width, h: this.pipCanvas.height });
         }
-
-        const lShoulder = lm[11];
-        const rShoulder = lm[12];
-        const lWrist = lm[15];
-        const rWrist = lm[16];
-        const lHip = lm[23];
-        const rHip = lm[24];
-        const lKnee = lm[25];
-        const rKnee = lm[26];
-
-        const torsoVisible = (lShoulder.visibility || 0.8) > 0.4 && (rShoulder.visibility || 0.8) > 0.4;
-        if (!torsoVisible) {
-          this.motionOutput = out;
-          return;
-        }
-
-        out.detected = true;
-        out.label = 'IDLE';
-
-        const centerX = (lShoulder.x + rShoulder.x + lHip.x + rHip.x) / 4;
-        if (!this.calibSteps.visible) {
-          this.baselineCenterX = centerX;
-          this.calibSteps.visible = true;
-        }
-
-        // Hand raises (remember mirrored selfie camera: smaller Y means higher on screen)
-        const leftHandUp = lWrist.y < lShoulder.y - 0.06;
-        const rightHandUp = rWrist.y < rShoulder.y - 0.06;
-
-        if (leftHandUp && rightHandUp) {
-          out.stop = true;
-          out.label = 'STOP (BOTH HANDS)';
-        } else if (leftHandUp) {
-          out.turnLeft = true;
-          out.label = 'TURN LEFT';
-          this.calibSteps.leftHand = true;
-        } else if (rightHandUp) {
-          out.turnRight = true;
-          out.label = 'TURN RIGHT';
-          this.calibSteps.rightHand = true;
-        }
-
-        // Lean Left / Right (with dead zone)
-        const leanDelta = centerX - this.baselineCenterX;
-        const deadZone = 0.075 / Math.max(0.5, this.sensitivity);
-        if (!out.stop) {
-          if (leanDelta > deadZone) {
-            out.strafeLeft = true;
-            if (out.label === 'IDLE') out.label = 'MOVE LEFT';
-          } else if (leanDelta < -deadZone) {
-            out.strafeRight = true;
-            if (out.label === 'IDLE') out.label = 'MOVE RIGHT';
-          }
-        }
-
-        // Walk in place detection via alternating knee Y oscillation
-        if (lKnee && rKnee) {
-          this.kneeHistory.push({ t: nowMs, diff: lKnee.y - rKnee.y });
-          this.kneeHistory = this.kneeHistory.filter((item) => nowMs - item.t < 900);
-          if (this.kneeHistory.length >= 6) {
-            let minD = 99, maxD = -99;
-            for (const h of this.kneeHistory) {
-              if (h.diff < minD) minD = h.diff;
-              if (h.diff > maxD) maxD = h.diff;
-            }
-            const walkThreshold = 0.055 / Math.max(0.5, this.sensitivity);
-            if ((maxD - minD) > walkThreshold && !out.stop) {
-              out.forward = true;
-              out.label = 'WALKING FORWARD';
-              this.calibSteps.walk = true;
-            }
-          }
-        }
-
-        this.motionOutput = out;
-      }
-
-      _drawPreview(canvas, lm) {
-        if (!canvas || canvas.offsetParent === null) return;
-        const ctx = canvas.getContext('2d');
-        const w = canvas.width;
-        const h = canvas.height;
-        ctx.drawImage(this.video, 0, 0, w, h);
-
-        if (!lm) return;
-        ctx.fillStyle = '#34d399';
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 3;
-
-        const pairs = [
-          [11, 12], [11, 13], [13, 15], [12, 14], [14, 16],
-          [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]
-        ];
-        pairs.forEach(([a, b]) => {
-          if (lm[a] && lm[b]) {
+        const indices = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+        targets.forEach(({ ctx, w, h }) => {
+          ctx.fillStyle = '#22d3ee';
+          indices.forEach((idx) => {
+            const p = lm[idx];
+            if (!p) return;
             ctx.beginPath();
-            ctx.moveTo(lm[a].x * w, lm[a].y * h);
-            ctx.lineTo(lm[b].x * w, lm[b].y * h);
-            ctx.stroke();
-          }
-        });
-
-        [11, 12, 15, 16, 23, 24, 25, 26].forEach((idx) => {
-          if (lm[idx]) {
-            ctx.beginPath();
-            ctx.arc(lm[idx].x * w, lm[idx].y * h, 4.5, 0, Math.PI * 2);
+            ctx.arc(p.x * w, p.y * h, 4.5, 0, Math.PI * 2);
             ctx.fill();
-          }
+          });
         });
+      }
+
+      _updateCalibUI() {
+        const promptEl = document.getElementById('calib-main-prompt');
+        const bannerEl = document.getElementById('calib-status-banner');
+        const playBtn = document.getElementById('btn-calib-play');
+
+        const prompts = {
+          1: '"Keep your whole body visible."',
+          2: '"Raise your left hand."',
+          3: '"Raise your right hand."',
+          4: '"Walk in place."',
+          5: '"Calibration Completed! Let\'s Play!"'
+        };
+        if (promptEl) promptEl.textContent = prompts[this.calibStep] || '"Please stand in front of the camera."';
+        if (bannerEl) {
+          bannerEl.textContent = this.calibStep === 5 ? '✅ Body Calibrated!' : `Step ${this.calibStep} of 4`;
+        }
+
+        for (let i = 1; i <= 4; i++) {
+          const el = document.getElementById(`calib-step-${i}`);
+          if (!el) continue;
+          const icon = el.querySelector('.step-icon');
+          if (i < this.calibStep) {
+            el.className = 'flex items-center gap-3 p-3 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-200';
+            if (icon) icon.textContent = '✅';
+          } else if (i === this.calibStep) {
+            el.className = 'flex items-center gap-3 p-3 rounded-xl bg-cyan-500/20 border border-cyan-400/60 text-white';
+            if (icon) icon.textContent = '👉';
+          } else {
+            el.className = 'flex items-center gap-3 p-3 rounded-xl bg-slate-800/70 border border-slate-700 text-slate-400';
+            if (icon) icon.textContent = '⏳';
+          }
+        }
+        if (playBtn) playBtn.classList.toggle('hidden', this.calibStep < 5);
       }
     }
 
     /* =========================================================================
-       MODULE 7: SCORING SYSTEM
+       MODULE 7: SCORING SYSTEM (0–100 + Categories)
        ========================================================================= */
     class ScoringSystem {
       static calculate(mistakes, elapsedSec, usedHint, usedMapHelp) {
         let score = 100;
         score -= mistakes * 8;
-        if (elapsedSec > 90) score -= Math.min(20, Math.floor((elapsedSec - 90) / 10) * 2);
         if (usedHint) score -= 5;
-        if (usedMapHelp) score -= 3;
-        score = Math.max(30, Math.min(100, Math.round(score)));
+        if (usedMapHelp) score -= 5;
+        if (elapsedSec > 120) {
+          score -= Math.min(20, Math.floor((elapsedSec - 120) / 10) * 2);
+        }
+        score = Math.max(35, Math.min(100, Math.round(score)));
 
         let category = 'Try Again';
         let emoji = '💪';
         if (score >= 90) { category = 'Excellent'; emoji = '🏆'; }
-        else if (score >= 80) { category = 'Very Good'; emoji = '🌟'; }
-        else if (score >= 70) { category = 'Good'; emoji = '👏'; }
+        else if (score >= 80) { category = 'Very Good'; emoji = '🎉'; }
+        else if (score >= 70) { category = 'Good'; emoji = '👍'; }
         else if (score >= 60) { category = 'Keep Practicing'; emoji = '📘'; }
 
-        const accuracy = Math.max(40, Math.min(100, 100 - mistakes * 7));
+        const accuracy = Math.max(40, Math.min(100, 100 - mistakes * 10));
         return { score, category, emoji, accuracy };
       }
     }
 
     /* =========================================================================
-       MODULE 8: MINI MAP (Hidden by default; shown on MAP HELP)
+       MODULE 8: MINI MAP (Hidden by Default, Shown on MAP HELP)
        ========================================================================= */
     class MiniMap {
-      constructor(canvas, world) {
-        this.canvas = canvas;
-        this.ctx = canvas.getContext('2d');
+      constructor(canvasId, world) {
+        this.canvas = document.getElementById(canvasId);
+        this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
         this.world = world;
+        this.visible = false;
       }
 
-      render(playerPos, playerYaw, targetId, hideTargetPin = false) {
+      worldToMap(x, z) {
+        const w = this.canvas.width;
+        const h = this.canvas.height;
+        const nx = (x - this.world.bounds.minX) / (this.world.bounds.maxX - this.world.bounds.minX);
+        const nz = (z - this.world.bounds.minZ) / (this.world.bounds.maxZ - this.world.bounds.minZ);
+        return { mx: nx * w, my: nz * h };
+      }
+
+      render(playerX, playerZ, playerYaw, targetId) {
+        if (!this.visible || !this.ctx) return;
         const ctx = this.ctx;
         const w = this.canvas.width;
         const h = this.canvas.height;
@@ -2779,53 +3001,90 @@ RULES:
         ctx.fillStyle = '#0f172a';
         ctx.fillRect(0, 0, w, h);
 
-        // Map world x:[-100..100], z:[-175..90] -> canvas
-        const toX = (wx) => ((wx + 100) / 200) * (w - 16) + 8;
-        const toY = (wz) => ((wz + 175) / 265) * (h - 16) + 8;
-
-        // Draw roads
+        // Roads
         ctx.strokeStyle = '#334155';
-        ctx.lineWidth = 7;
+        ctx.lineWidth = 10;
         [-60, 0, 60].forEach((ax) => {
+          const a = this.worldToMap(ax, this.world.bounds.minZ);
+          const b = this.worldToMap(ax, this.world.bounds.maxZ);
           ctx.beginPath();
-          ctx.moveTo(toX(ax), toY(-168));
-          ctx.lineTo(toX(ax), toY(82));
+          ctx.moveTo(a.mx, a.my);
+          ctx.lineTo(b.mx, b.my);
           ctx.stroke();
         });
         [40, -20, -80, -140].forEach((sz) => {
+          const a = this.worldToMap(this.world.bounds.minX, sz);
+          const b = this.worldToMap(this.world.bounds.maxX, sz);
           ctx.beginPath();
-          ctx.moveTo(toX(-95), toY(sz));
-          ctx.lineTo(toX(95), toY(sz));
+          ctx.moveTo(a.mx, a.my);
+          ctx.lineTo(b.mx, b.my);
           ctx.stroke();
         });
 
-        // Draw buildings
-        this.world.buildings.forEach((b) => {
-          const bx = toX(b.x);
-          const by = toY(b.z);
-          const isTarget = !hideTargetPin && b.id === targetId;
+        // Street & Avenue Names on MiniMap
+        ctx.font = 'bold 9.5px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
 
-          ctx.fillStyle = isTarget ? '#facc15' : '#475569';
-          ctx.fillRect(bx - 5, by - 4, 10, 8);
+        const drawLabelPill = (text, mx, my, angle = 0) => {
+          ctx.save();
+          ctx.translate(mx, my);
+          if (angle !== 0) ctx.rotate(angle);
+          const padX = 5;
+          const tw = ctx.measureText(text).width;
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+          ctx.fillRect(-tw / 2 - padX, -7, tw + padX * 2, 14);
+          ctx.fillStyle = '#e0f2fe';
+          ctx.fillText(text, 0, 0.5);
+          ctx.restore();
+        };
+
+        // Horizontal Street Names (placed on clear road segments between West Ave & Main Ave)
+        [
+          { z: 40, name: 'South St' },
+          { z: -20, name: 'Central St' },
+          { z: -80, name: 'North St' },
+          { z: -140, name: 'Far North' }
+        ].forEach((st) => {
+          const pos = this.worldToMap(-30, st.z);
+          drawLabelPill(st.name, pos.mx, pos.my, 0);
+        });
+
+        // Vertical Avenue Names (placed along avenues between South St & Central St)
+        [
+          { x: -60, name: 'West Ave' },
+          { x: 0, name: 'Main Ave' },
+          { x: 60, name: 'East Ave' }
+        ].forEach((ave) => {
+          const pos = this.worldToMap(ave.x, 10);
+          drawLabelPill(ave.name, pos.mx, pos.my, -Math.PI / 2);
+        });
+
+        // Buildings
+        this.world.buildings.forEach((b) => {
+          const p = this.worldToMap(b.x, b.z);
+          const isTarget = b.id === targetId;
+          ctx.fillStyle = isTarget ? '#facc15' : '#64748b';
+          const sz = isTarget ? 13 : 9;
+          ctx.fillRect(p.mx - sz / 2, p.my - sz / 2, sz, sz);
           if (isTarget) {
             ctx.strokeStyle = '#fef08a';
             ctx.lineWidth = 2;
-            ctx.strokeRect(bx - 8, by - 7, 16, 14);
+            ctx.strokeRect(p.mx - sz / 2 - 2, p.my - sz / 2 - 2, sz + 4, sz + 4);
           }
         });
 
-        // Draw Player Arrow
-        const px = toX(playerPos.x);
-        const py = toY(playerPos.z);
+        // Player arrow
+        const pp = this.worldToMap(playerX, playerZ);
         ctx.save();
-        ctx.translate(px, py);
+        ctx.translate(pp.mx, pp.my);
         ctx.rotate(-playerYaw);
         ctx.fillStyle = '#22d3ee';
         ctx.beginPath();
         ctx.moveTo(0, -8);
-        ctx.lineTo(5.5, 6);
+        ctx.lineTo(6, 6);
         ctx.lineTo(0, 3);
-        ctx.lineTo(-5.5, 6);
+        ctx.lineTo(-6, 6);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
@@ -2841,31 +3100,42 @@ RULES:
         this.leaderboard = new LeaderboardService(this.storage);
         this.audio = new AudioManager();
 
-        this.scene = null;
-        this.camera = null;
-        this.renderer = null;
-        this.world = null;
-        this.character = null;
-        this.minimap = null;
-        this.pose = new PoseController((status) => this._onCameraStatus(status));
+        this.scene = new THREE.Scene();
+        this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.2, 420);
+        this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-        this.state = 'MENU'; // MENU | CALIBRATION | PLAYING | PAUSED | EVALUATION
+        const container = document.getElementById('game-canvas-container');
+        container.appendChild(this.renderer.domElement);
+        this._handleResize();
+        window.addEventListener('resize', () => this._handleResize());
+
+        this.world = new CityWorld(this.scene);
+        this.character = new CharacterController(this.scene, this.camera, this.world, this.audio);
+        this.pose = new PoseController(this.storage, (msg, type) => this.showToast(msg, type));
+        this.minimap = new MiniMap('minimap-canvas', this.world);
+
+        this.playing = false;
+        this.paused = false;
         this.controlMode = 'touch'; // 'touch' | 'camera'
         this.currentMission = null;
         this.currentStopIndex = 0;
         this.missionStartTime = 0;
-        this.elapsedMissionSec = 0;
         this.mistakes = 0;
         this.usedHint = false;
         this.usedMapHelp = false;
         this.lastWrongBuildingId = null;
         this.lastWrongTime = 0;
+        this.bestDistToTarget = Infinity;
+        this.lastRerouteTime = 0;
+        this.activeInstruction = '';
         this.lbFilter = 'all';
 
         this.touchInput = { forward: false, backward: false, left: false, right: false, stop: false };
         this.keyInput = { forward: false, backward: false, left: false, right: false, stop: false };
 
-        this.lastFrameTime = performance.now();
+        this.clock = new THREE.Clock();
         this.fpsFrames = 0;
         this.fpsLastCheck = performance.now();
         this.lowFpsStreak = 0;
@@ -2873,159 +3143,204 @@ RULES:
 
       async init() {
         await this.storage.init();
-        this._applyCustomMissions();
-        this._initThree();
-        this._bindUI();
-        this._bindInputs();
-        this._applyStoredSettings();
+        this._loadCustomMissions();
+        this._applySettingsToUI();
+        this._bindUIEvents();
+        this._bindTouchAndKeyboard();
         this._updateMenuStats();
         this._renderLearnCards('vocab');
         this._animate();
       }
 
-      _initThree() {
-        const container = document.getElementById('game-canvas-container');
-        this.scene = new THREE.Scene();
+      _handleResize() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        this.camera.aspect = w / h;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(w, h);
+        const gfx = this.storage ? this.storage.state.settings.graphics : 'auto';
+        this.renderer.setPixelRatio(gfx === 'low' ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
+      }
 
-        this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 360);
-        this.camera.position.set(0, 18, 95);
+      _loadCustomMissions() {
+        const saved = this.storage.state.customMissions;
+        if (Array.isArray(saved) && saved.length === DEFAULT_MISSIONS.length) {
+          for (let i = 0; i < MISSIONS.length; i++) {
+            MISSIONS[i] = JSON.parse(JSON.stringify(saved[i]));
+          }
+        }
+      }
 
-        this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-        this.renderer.setSize(window.innerWidth, window.innerHeight);
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-        this.renderer.shadowMap.enabled = true;
-        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-        container.appendChild(this.renderer.domElement);
+      showToast(message, type = 'info') {
+        const container = document.getElementById('toast-container');
+        if (!container) return;
+        const colors = {
+          info: 'bg-slate-900/95 border-cyan-400/50 text-cyan-100',
+          success: 'bg-emerald-950/95 border-emerald-400/60 text-emerald-100',
+          warn: 'bg-amber-950/95 border-amber-400/60 text-amber-100',
+          error: 'bg-rose-950/95 border-rose-400/60 text-rose-100'
+        };
+        const el = document.createElement('div');
+        el.className = `px-4 py-2.5 rounded-2xl border shadow-xl text-xs sm:text-sm font-bold text-center transition-opacity duration-300 ${colors[type] || colors.info}`;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          setTimeout(() => el.remove(), 320);
+        }, 3200);
+      }
 
-        this.world = new CityWorld(this.scene);
-        this.character = new CharacterController(this.scene, this.world, this.audio);
-        this.minimap = new MiniMap(document.getElementById('minimap-canvas'), this.world);
+      _copyText(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try {
+          ok = document.execCommand('copy');
+        } catch {
+          ok = false;
+        }
+        document.body.removeChild(ta);
+        return ok;
+      }
 
-        window.addEventListener('resize', () => {
-          this.camera.aspect = window.innerWidth / window.innerHeight;
-          this.camera.updateProjectionMatrix();
-          this.renderer.setSize(window.innerWidth, window.innerHeight);
+      _toggleFullscreen() {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen().catch(() => {
+            this.showToast('Mode fullscreen diblokir oleh iframe/browser ini.', 'warn');
+          });
+        } else {
+          document.exitFullscreen().catch(() => {});
+        }
+      }
+
+      _applySettingsToUI() {
+        const s = this.storage.state.settings;
+        this.audio.setVolume(s.volume);
+
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+        const setTxt = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+
+        setVal('set-cam-sens', s.camSens); setTxt('val-cam-sens', Number(s.camSens).toFixed(1));
+        setVal('set-move-sens', s.moveSens); setTxt('val-move-sens', Number(s.moveSens).toFixed(1));
+        setVal('set-det-conf', s.detConf); setTxt('val-det-conf', Number(s.detConf).toFixed(2));
+        setVal('set-trk-conf', s.trkConf); setTxt('val-trk-conf', Number(s.trkConf).toFixed(2));
+        setVal('set-volume', Math.round(s.volume * 100)); setTxt('val-volume', Math.round(s.volume * 100) + '%');
+        setVal('set-graphics', s.graphics);
+        setVal('set-gas-url', s.appsScriptUrl || '');
+        setVal('dev-gemini-api-key', s.geminiApiKey || '');
+        setVal('input-student-name', s.studentName || '');
+        setVal('input-student-class', s.studentClass || '');
+
+        const gasBadge = document.getElementById('settings-gas-badge');
+        if (gasBadge) {
+          if (this.leaderboard.isConfigured()) {
+            gasBadge.textContent = '🟢 Terhubung';
+            gasBadge.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 shrink-0';
+          } else {
+            gasBadge.textContent = '🟡 Lokal';
+            gasBadge.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-700 text-slate-300 shrink-0';
+          }
+        }
+      }
+
+      _updateMenuStats() {
+        const levels = this.storage.state.levels;
+        const keys = Object.keys(levels);
+        const cleared = keys.filter((k) => levels[k].completed).length;
+        const scores = keys.map((k) => levels[k].bestScore || 0).filter((v) => v > 0);
+        const avg = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
+
+        const elCleared = document.getElementById('menu-stat-cleared');
+        const elScore = document.getElementById('menu-stat-score');
+        if (elCleared) elCleared.textContent = `${cleared}/${MISSIONS.length}`;
+        if (elScore) elScore.textContent = String(avg);
+      }
+
+      _showScreen(id) {
+        ['screen-main-menu', 'screen-calibration', 'screen-learn', 'screen-missions', 'screen-achievements', 'screen-settings', 'screen-leaderboard', 'modal-dev-cp', 'modal-pause', 'modal-evaluation'].forEach((sid) => {
+          const el = document.getElementById(sid);
+          if (el) el.classList.toggle('hidden', sid !== id);
         });
       }
 
-      _bindUI() {
+      _bindUIEvents() {
         const on = (id, fn) => {
           const el = document.getElementById(id);
           if (el) el.addEventListener('click', () => { this.audio.playClick(); fn(); });
         };
 
-        // Fullscreen toggles
-        const toggleFS = () => {
-          if (!document.fullscreenElement) {
-            document.documentElement.requestFullscreen?.().catch(() => {});
+        // Student name & class auto-save
+        const nameInput = document.getElementById('input-student-name');
+        const classInput = document.getElementById('input-student-class');
+        if (nameInput) {
+          nameInput.addEventListener('input', () => {
+            this.storage.state.settings.studentName = nameInput.value.trim();
+            this.storage.save();
+          });
+        }
+        if (classInput) {
+          classInput.addEventListener('input', () => {
+            this.storage.state.settings.studentClass = classInput.value.trim();
+            this.storage.save();
+          });
+        }
+
+        // Main menu buttons
+        on('btn-menu-fullscreen', () => this._toggleFullscreen());
+        on('btn-hud-fullscreen', () => this._toggleFullscreen());
+
+        on('btn-start-adventure', () => {
+          if (this.pose.active && this.pose.calibrated) {
+            this.startMission(1);
           } else {
-            document.exitFullscreen?.().catch(() => {});
+            this._showScreen('screen-calibration');
           }
-        };
-        on('btn-menu-fullscreen', toggleFS);
-        on('btn-hud-fullscreen', toggleFS);
-
-        // Student Identity Inputs
-        const nameInp = document.getElementById('input-student-name');
-        const classInp = document.getElementById('input-student-class');
-        if (nameInp) {
-          nameInp.addEventListener('input', () => {
-            this.storage.state.settings.studentName = nameInp.value.trim();
-            this.storage.save();
-          });
-        }
-        if (classInp) {
-          classInp.addEventListener('input', () => {
-            this.storage.state.settings.studentClass = classInp.value.trim();
-            this.storage.save();
-          });
-        }
-
-        // Profil Pengembang & CP Modal
-        on('btn-dev-cp-dropdown', () => {
-          document.getElementById('modal-dev-cp').classList.remove('hidden');
-          this._populateQuestionEditor(Number(document.getElementById('dev-mission-select')?.value || 1));
         });
-        on('btn-dev-cp-close', () => document.getElementById('modal-dev-cp').classList.add('hidden'));
-        on('btn-dev-cp-footer-close', () => document.getElementById('modal-dev-cp').classList.add('hidden'));
-        const devModal = document.getElementById('modal-dev-cp');
-        if (devModal) {
-          devModal.addEventListener('click', (e) => {
-            if (e.target === devModal) devModal.classList.add('hidden');
-          });
-        }
 
-        // Developer Modal Tabs & Question Editor Controls
-        on('btn-dev-tab-profile', () => this._switchDevTab('profile'));
-        on('btn-dev-tab-questions', () => {
-          this._switchDevTab('questions');
-          this._populateQuestionEditor(Number(document.getElementById('dev-mission-select')?.value || 1));
-        });
-        const devMissionSel = document.getElementById('dev-mission-select');
-        if (devMissionSel) {
-          devMissionSel.addEventListener('change', () => {
-            this.audio.playClick();
-            this._populateQuestionEditor(Number(devMissionSel.value));
-          });
-        }
-        document.querySelectorAll('.ai-preset-chip').forEach((chip) => {
-          chip.addEventListener('click', () => {
-            this.audio.playClick();
-            const inp = document.getElementById('dev-ai-prompt');
-            if (inp) inp.value = chip.dataset.aiPreset || '';
-          });
-        });
-        on('btn-dev-ai-generate', () => this._generateMissionWithAI());
-        on('btn-dev-save-apikey', async () => {
-          const key = (document.getElementById('dev-gemini-api-key')?.value || '').trim();
-          this.storage.state.settings.geminiApiKey = key;
-          await this.storage.save();
-          this.showToast(key ? '🔑 Gemini API Key tersimpan.' : '🔑 Gemini API Key dikosongkan (mode otomatis).', 'info');
-        });
-        on('btn-dev-save-mission', () => this._saveQuestionEditor(false));
-        on('btn-dev-save-and-play', () => this._saveQuestionEditor(true));
-        on('btn-dev-reset-mission', () => this._resetMissionToDefault());
-
-        // Main Menu Buttons
-        on('btn-start-adventure', () => this.openCalibration(1));
-        on('btn-open-learn', () => document.getElementById('screen-learn').classList.remove('hidden'));
-        on('btn-learn-close', () => document.getElementById('screen-learn').classList.add('hidden'));
+        on('btn-open-learn', () => this._showScreen('screen-learn'));
+        on('btn-learn-close', () => this._showScreen('screen-main-menu'));
         on('tab-vocab', () => this._renderLearnCards('vocab'));
         on('tab-expr', () => this._renderLearnCards('expr'));
 
         on('btn-open-missions', () => {
-          this._renderMissionMap();
-          document.getElementById('screen-missions').classList.remove('hidden');
+          this._renderMissionList();
+          this._showScreen('screen-missions');
         });
-        on('btn-missions-close', () => document.getElementById('screen-missions').classList.add('hidden'));
+        on('btn-missions-close', () => this._showScreen('screen-main-menu'));
 
         on('btn-open-achievements', () => {
           this._renderAchievements();
-          document.getElementById('screen-achievements').classList.remove('hidden');
+          this._showScreen('screen-achievements');
         });
-        on('btn-ach-close', () => document.getElementById('screen-achievements').classList.add('hidden'));
+        on('btn-ach-close', () => this._showScreen('screen-main-menu'));
 
-        on('btn-open-settings', () => document.getElementById('screen-settings').classList.remove('hidden'));
-        on('btn-settings-close', () => document.getElementById('screen-settings').classList.add('hidden'));
-
-        // Leaderboard Modal
-        on('btn-open-leaderboard', () => this.openLeaderboard());
-        on('btn-eval-leaderboard', () => {
-          document.getElementById('modal-evaluation').classList.add('hidden');
-          this.openLeaderboard();
+        on('btn-open-settings', () => {
+          this._applySettingsToUI();
+          this._showScreen('screen-settings');
         });
-        on('btn-lb-close', () => document.getElementById('screen-leaderboard').classList.add('hidden'));
-        on('btn-lb-refresh', () => this._loadLeaderboardTable());
+        on('btn-settings-close', () => this._showScreen('screen-main-menu'));
+
+        on('btn-open-leaderboard', () => this._openLeaderboard());
+        on('btn-lb-close', () => {
+          if (this.playing) document.getElementById('screen-leaderboard').classList.add('hidden');
+          else this._showScreen('screen-main-menu');
+        });
+        on('btn-lb-refresh', () => this._renderLeaderboardTable());
         on('btn-lb-setup', () => {
-          document.getElementById('screen-leaderboard').classList.add('hidden');
-          document.getElementById('screen-settings').classList.remove('hidden');
+          this._applySettingsToUI();
+          this._showScreen('screen-settings');
         });
         on('btn-lb-toggle-guide', () => {
           document.getElementById('lb-guide-box').classList.toggle('hidden');
         });
-        on('btn-lb-copy-code', () => this._copyAppsScriptCode());
-        on('btn-gas-copy-code', () => this._copyAppsScriptCode());
-        on('btn-gas-save-test', () => this._saveAndTestAppsScript());
+        on('btn-lb-copy-code', () => {
+          if (this._copyText(APPS_SCRIPT_TEMPLATE)) this.showToast('📋 Kode Apps Script (Code.gs) berhasil disalin!', 'success');
+          else this.showToast('Gagal menyalin otomatis.', 'warn');
+        });
 
         document.querySelectorAll('.lb-filter-btn').forEach((btn) => {
           btn.addEventListener('click', () => {
@@ -3033,292 +3348,390 @@ RULES:
             this.lbFilter = btn.dataset.lbFilter;
             document.querySelectorAll('.lb-filter-btn').forEach((b) => {
               const active = b.dataset.lbFilter === this.lbFilter;
-              b.className = 'lb-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer ' +
-                (active ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700');
+              b.className = active
+                ? 'lb-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-500 text-slate-950 cursor-pointer'
+                : 'lb-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer';
             });
-            this._loadLeaderboardTable();
+            this._renderLeaderboardTable();
           });
         });
 
-        // Settings Sliders
-        const bindSlider = (id, labelId, key, fmt, cb) => {
+        // Developer & CP + Question Editor Modal
+        on('btn-dev-cp-dropdown', () => {
+          this._switchDevTab('profile');
+          this._showScreen('modal-dev-cp');
+        });
+        on('btn-dev-cp-close', () => this._showScreen('screen-main-menu'));
+        on('btn-dev-cp-footer-close', () => this._showScreen('screen-main-menu'));
+        on('btn-dev-tab-profile', () => this._switchDevTab('profile'));
+        on('btn-dev-tab-questions', () => {
+          this._switchDevTab('questions');
+          this._populateQuestionEditor();
+        });
+
+        const missionSel = document.getElementById('dev-mission-select');
+        if (missionSel) {
+          missionSel.addEventListener('change', () => this._populateQuestionEditor());
+        }
+
+        document.querySelectorAll('.ai-preset-chip').forEach((chip) => {
+          chip.addEventListener('click', () => {
+            this.audio.playClick();
+            const inp = document.getElementById('dev-ai-prompt');
+            if (inp) inp.value = chip.dataset.aiPreset || '';
+          });
+        });
+
+        on('btn-dev-save-apikey', async () => {
+          const inp = document.getElementById('dev-gemini-api-key');
+          this.storage.state.settings.geminiApiKey = inp ? inp.value.trim() : '';
+          await this.storage.save();
+          this.showToast('🔑 Gemini API Key disimpan!', 'success');
+        });
+
+        on('btn-dev-ai-generate', () => this._handleAIGenerateMission());
+        on('btn-dev-save-mission', () => this._saveQuestionEditor(false));
+        on('btn-dev-save-and-play', () => this._saveQuestionEditor(true));
+        on('btn-dev-reset-mission', () => this._resetSelectedMission());
+
+        // Calibration screen
+        on('btn-calib-close', () => {
+          this.pose.calibrating = false;
+          if (this.playing) {
+            document.getElementById('screen-calibration').classList.add('hidden');
+            this.paused = false;
+          } else {
+            this._showScreen('screen-main-menu');
+          }
+        });
+        on('btn-start-camera', async () => {
+          const ok = await this.pose.startCamera();
+          if (ok) {
+            this.controlMode = 'camera';
+            this._updateCameraIndicators();
+            this.showToast('📷 Kamera PID aktif! Ikuti 4 langkah kalibrasi.', 'success');
+          }
+        });
+        on('btn-skip-touch', () => {
+          this.pose.calibrating = false;
+          this.controlMode = 'touch';
+          this._updateCameraIndicators();
+          if (this.playing) {
+            document.getElementById('screen-calibration').classList.add('hidden');
+            this.paused = false;
+          } else {
+            this.startMission(1);
+          }
+        });
+        on('btn-calib-play', () => {
+          this.pose.calibrating = false;
+          this.controlMode = 'camera';
+          this._updateCameraIndicators();
+          if (this.playing) {
+            document.getElementById('screen-calibration').classList.add('hidden');
+            this.paused = false;
+          } else {
+            this.startMission(1);
+          }
+        });
+
+        // Settings sliders & Apps Script
+        const bindRange = (id, key, labelId, isPct = false) => {
           const el = document.getElementById(id);
           if (!el) return;
           el.addEventListener('input', () => {
             const val = parseFloat(el.value);
-            document.getElementById(labelId).textContent = fmt(val);
-            this.storage.state.settings[key] = key === 'volume' ? val / 100 : val;
-            if (cb) cb(val);
+            this.storage.state.settings[key] = isPct ? val / 100 : val;
+            const lbl = document.getElementById(labelId);
+            if (lbl) lbl.textContent = isPct ? `${val}%` : val.toFixed(key.includes('Conf') ? 2 : 1);
+            if (key === 'volume') this.audio.setVolume(val / 100);
             this.storage.save();
           });
         };
-        bindSlider('set-cam-sens', 'val-cam-sens', 'camSens', (v) => v.toFixed(1), (v) => { this.pose.sensitivity = v; });
-        bindSlider('set-move-sens', 'val-move-sens', 'moveSens', (v) => v.toFixed(1), (v) => { this.character.moveSensitivity = v; });
-        bindSlider('set-det-conf', 'val-det-conf', 'detConf', (v) => v.toFixed(2), (v) => { this.pose.detConfidence = v; });
-        bindSlider('set-trk-conf', 'val-trk-conf', 'trkConf', (v) => v.toFixed(2), (v) => { this.pose.trkConfidence = v; });
-        bindSlider('set-volume', 'val-volume', 'volume', (v) => `${Math.round(v)}%`, (v) => { this.audio.setVolume(v / 100); });
+        bindRange('set-cam-sens', 'camSens', 'val-cam-sens');
+        bindRange('set-move-sens', 'moveSens', 'val-move-sens');
+        bindRange('set-det-conf', 'detConf', 'val-det-conf');
+        bindRange('set-trk-conf', 'trkConf', 'val-trk-conf');
+        bindRange('set-volume', 'volume', 'val-volume', true);
 
         const gfxSel = document.getElementById('set-graphics');
         if (gfxSel) {
           gfxSel.addEventListener('change', () => {
             this.storage.state.settings.graphics = gfxSel.value;
-            this._applyGraphicsQuality(gfxSel.value);
             this.storage.save();
+            this._handleResize();
           });
         }
 
-        on('btn-settings-calibrate', () => {
-          document.getElementById('screen-settings').classList.add('hidden');
-          this.openCalibration(this.currentMission ? this.currentMission.id : 1);
-        });
-
-        on('btn-settings-reset', async () => {
-          await this.storage.reset();
-          this._applyCustomMissions();
-          this._applyStoredSettings();
-          this._updateMenuStats();
-          this.showToast('Progres dan data lokal telah direset.', 'warn');
-        });
-
-        // Calibration Controls
-        on('btn-calib-close', () => {
-          document.getElementById('screen-calibration').classList.add('hidden');
-          if (this.state === 'CALIBRATION') this.state = 'MENU';
-        });
-        on('btn-start-camera', async () => {
-          try {
-            document.getElementById('calib-status-banner').textContent = 'Starting PID Camera & AI Pose...';
-            await this.pose.startCamera();
-            this.controlMode = 'camera';
-            this._updateControlModeUI();
-            document.getElementById('calib-status-banner').textContent = 'Camera Active! Stand back so full body is visible.';
-            this.audio.speak('Please stand in front of the camera. Keep your whole body visible.');
-          } catch (err) {
-            this.showToast('Kamera tidak tersedia (' + err.message + '). Beralih ke Touch Mode.', 'warn');
-            document.getElementById('calib-status-banner').textContent = 'Camera unavailable. Use Touch Mode.';
+        on('btn-gas-save-test', async () => {
+          const inp = document.getElementById('set-gas-url');
+          this.storage.state.settings.appsScriptUrl = inp ? inp.value.trim() : '';
+          await this.storage.save();
+          this._applySettingsToUI();
+          if (!this.leaderboard.isConfigured()) {
+            this.showToast('URL Apps Script kosong/belum valid (harus berakhiran /exec). Menggunakan Mode Lokal.', 'warn');
+            return;
+          }
+          this.showToast('⏳ Menguji koneksi ke Google Apps Script...', 'info');
+          const res = await this.leaderboard.fetchEntries();
+          if (res.source === 'cloud') {
+            this.showToast(`✅ Terhubung ke Google Sheets! (${res.entries.length} data ditemukan)`, 'success');
+          } else {
+            this.showToast('⚠️ Tidak dapat membaca Apps Script. Pastikan Deploy "Anyone".', 'warn');
           }
         });
-        on('btn-skip-touch', () => {
-          this.controlMode = 'touch';
-          this._updateControlModeUI();
-          document.getElementById('screen-calibration').classList.add('hidden');
-          this.startMission(this.pendingMissionId || 1);
+
+        on('btn-gas-copy-code', () => {
+          if (this._copyText(APPS_SCRIPT_TEMPLATE)) this.showToast('📋 Kode Apps Script (Code.gs) berhasil disalin!', 'success');
+          else this.showToast('Gagal menyalin otomatis.', 'warn');
         });
-        on('btn-calib-play', () => {
-          this.pose.isCalibrated = true;
-          document.getElementById('screen-calibration').classList.add('hidden');
-          this.startMission(this.pendingMissionId || 1);
+
+        on('btn-settings-calibrate', () => this._showScreen('screen-calibration'));
+        on('btn-settings-reset', async () => {
+          await this.storage.reset();
+          for (let i = 0; i < MISSIONS.length; i++) MISSIONS[i] = JSON.parse(JSON.stringify(DEFAULT_MISSIONS[i]));
+          this._applySettingsToUI();
+          this._updateMenuStats();
+          this.showToast('🗑️ Progres lokal telah direset.', 'info');
         });
 
         // HUD Controls
         on('btn-hud-speak', () => {
           const stop = this._getCurrentStop();
-          if (stop) this.audio.speak(stop.instruction);
+          const textToSpeak = this.activeInstruction || (stop ? stop.instruction : '');
+          if (textToSpeak) this.audio.speak(textToSpeak);
         });
         on('btn-hud-hint', () => {
           const stop = this._getCurrentStop();
-          if (stop) {
+          const textToShow = this.activeInstruction || (stop ? stop.instruction : '');
+          if (textToShow) {
             this.usedHint = true;
-            document.getElementById('hud-instruction').textContent = '"' + stop.instruction + '"';
+            document.getElementById('hud-instruction').textContent = '"' + textToShow + '"';
             document.getElementById('btn-hud-hint').classList.add('hidden');
           }
         });
         on('btn-hud-map-help', () => this._toggleHelpMap());
         on('btn-minimap-close', () => this._toggleHelpMap(false));
+
         on('btn-toggle-control-mode', () => {
           if (this.controlMode === 'touch') {
-            if (this.pose.isRunning) {
+            if (this.pose.active) {
               this.controlMode = 'camera';
-              this.showToast('Switched to PID Camera Motion Control', 'info');
+              this._updateCameraIndicators();
             } else {
-              this.openCalibration(this.currentMission ? this.currentMission.id : 1);
-              return;
+              this.paused = true;
+              this._showScreen('screen-calibration');
             }
           } else {
             this.controlMode = 'touch';
-            this.showToast('Switched to Touch Screen Control', 'info');
+            this._updateCameraIndicators();
           }
-          this._updateControlModeUI();
         });
 
-        // Pause Modal
         on('btn-hud-pause', () => {
-          if (this.state === 'PLAYING') {
-            this.state = 'PAUSED';
-            document.getElementById('modal-pause').classList.remove('hidden');
-          }
+          this.paused = true;
+          document.getElementById('modal-pause').classList.remove('hidden');
         });
         on('btn-pause-resume', () => {
+          this.paused = false;
           document.getElementById('modal-pause').classList.add('hidden');
-          this.state = 'PLAYING';
         });
         on('btn-pause-calibrate', () => {
           document.getElementById('modal-pause').classList.add('hidden');
-          this.openCalibration(this.currentMission ? this.currentMission.id : 1);
+          this._showScreen('screen-calibration');
         });
         on('btn-pause-restart', () => {
           document.getElementById('modal-pause').classList.add('hidden');
-          this.startMission(this.currentMission ? this.currentMission.id : 1);
+          if (this.currentMission) this.startMission(this.currentMission.id);
         });
-        on('btn-pause-exit', () => {
-          document.getElementById('modal-pause').classList.add('hidden');
-          this.exitToMenu();
-        });
+        on('btn-pause-exit', () => this._exitToMenu());
 
-        // Evaluation Modal
+        // Evaluation modal buttons
         on('btn-eval-next', () => {
-          document.getElementById('modal-evaluation').classList.add('hidden');
-          const nextId = this.currentMission && this.currentMission.id < MISSIONS.length ? this.currentMission.id + 1 : 1;
+          const nextId = this.currentMission ? (this.currentMission.id % MISSIONS.length) + 1 : 1;
           this.startMission(nextId);
         });
+        on('btn-eval-leaderboard', () => this._openLeaderboard());
         on('btn-eval-replay', () => {
-          document.getElementById('modal-evaluation').classList.add('hidden');
-          this.startMission(this.currentMission ? this.currentMission.id : 1);
+          if (this.currentMission) this.startMission(this.currentMission.id);
         });
-        on('btn-eval-menu', () => {
-          document.getElementById('modal-evaluation').classList.add('hidden');
-          this.exitToMenu();
-        });
+        on('btn-eval-menu', () => this._exitToMenu());
       }
 
-      _bindInputs() {
-        // Touch Controls Pad (works reliably for both Touch & Mouse)
+      _bindTouchAndKeyboard() {
         document.querySelectorAll('.touch-ctrl-btn').forEach((btn) => {
           const ctrl = btn.dataset.ctrl;
-          const setPressed = (isDown) => {
-            this.touchInput[ctrl] = isDown;
-            btn.classList.toggle('active', isDown);
+          const setActive = (val) => {
+            this.touchInput[ctrl] = val;
+            btn.classList.toggle('active', val);
           };
-          btn.addEventListener('pointerdown', (e) => {
-            e.preventDefault();
-            setPressed(true);
-          });
-          const release = () => setPressed(false);
-          btn.addEventListener('pointerup', release);
-          btn.addEventListener('pointerleave', release);
-          btn.addEventListener('pointercancel', release);
+          btn.addEventListener('pointerdown', (e) => { e.preventDefault(); setActive(true); });
+          btn.addEventListener('pointerup', () => setActive(false));
+          btn.addEventListener('pointerleave', () => setActive(false));
+          btn.addEventListener('pointercancel', () => setActive(false));
         });
 
-        // Keyboard support (WASD / Arrow Keys / Space)
-        const mapKey = (code, down) => {
-          if (code === 'ArrowUp' || code === 'KeyW') this.keyInput.forward = down;
-          if (code === 'ArrowDown' || code === 'KeyS') this.keyInput.backward = down;
-          if (code === 'ArrowLeft' || code === 'KeyA') this.keyInput.left = down;
-          if (code === 'ArrowRight' || code === 'KeyD') this.keyInput.right = down;
-          if (code === 'Space') this.keyInput.stop = down;
-        };
         window.addEventListener('keydown', (e) => {
-          if (this.state !== 'PLAYING') return;
-          if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
-          mapKey(e.code, true);
+          if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+          if (e.code === 'ArrowUp' || e.code === 'KeyW') this.keyInput.forward = true;
+          if (e.code === 'ArrowDown' || e.code === 'KeyS') this.keyInput.backward = true;
+          if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.keyInput.left = true;
+          if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keyInput.right = true;
+          if (e.code === 'Space') this.keyInput.stop = true;
         });
-        window.addEventListener('keyup', (e) => mapKey(e.code, false));
+        window.addEventListener('keyup', (e) => {
+          if (e.code === 'ArrowUp' || e.code === 'KeyW') this.keyInput.forward = false;
+          if (e.code === 'ArrowDown' || e.code === 'KeyS') this.keyInput.backward = false;
+          if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.keyInput.left = false;
+          if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keyInput.right = false;
+          if (e.code === 'Space') this.keyInput.stop = false;
+        });
       }
 
-      _applyStoredSettings() {
-        const s = this.storage.state.settings;
-        this.pose.sensitivity = s.camSens;
-        this.pose.detConfidence = s.detConf;
-        this.pose.trkConfidence = s.trkConf;
-        this.character.moveSensitivity = s.moveSens;
-        this.audio.setVolume(s.volume);
-        this._applyGraphicsQuality(s.graphics);
+      _updateCameraIndicators() {
+        const isCam = this.controlMode === 'camera' && this.pose.active;
+        const menuCamText = document.getElementById('menu-camera-text');
+        const hudModeIcon = document.getElementById('hud-mode-icon');
+        const hudModeText = document.getElementById('hud-mode-text');
+        const hudCamDot = document.getElementById('hud-cam-dot');
+        const hudCamStatus = document.getElementById('hud-cam-status');
+        const pip = document.getElementById('pip-camera-container');
 
-        const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
-        const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
-
-        setVal('set-cam-sens', s.camSens); setTxt('val-cam-sens', s.camSens.toFixed(1));
-        setVal('set-move-sens', s.moveSens); setTxt('val-move-sens', s.moveSens.toFixed(1));
-        setVal('set-det-conf', s.detConf); setTxt('val-det-conf', s.detConf.toFixed(2));
-        setVal('set-trk-conf', s.trkConf); setTxt('val-trk-conf', s.trkConf.toFixed(2));
-        setVal('set-volume', Math.round(s.volume * 100)); setTxt('val-volume', `${Math.round(s.volume * 100)}%`);
-        setVal('set-graphics', s.graphics);
-        setVal('set-gas-url', s.appsScriptUrl || '');
-        setVal('dev-gemini-api-key', s.geminiApiKey || '');
-        setVal('input-student-name', s.studentName || '');
-        setVal('input-student-class', s.studentClass || '');
-        this._updateGasBadge();
+        if (menuCamText) menuCamText.textContent = this.pose.active ? 'Camera Active' : 'Camera Standby';
+        if (hudModeIcon) hudModeIcon.textContent = isCam ? '📷' : '👆';
+        if (hudModeText) hudModeText.textContent = isCam ? 'Camera Motion' : 'Touch Control';
+        if (hudCamDot) hudCamDot.className = `w-2.5 h-2.5 rounded-full ${this.pose.active ? 'bg-emerald-400' : 'bg-amber-400'}`;
+        if (hudCamStatus) hudCamStatus.textContent = this.pose.active ? 'Cam On' : 'Cam Off';
+        if (pip) pip.classList.toggle('hidden', !isCam);
       }
 
-      _applyGraphicsQuality(mode) {
-        if (!this.renderer || !this.world) return;
-        if (mode === 'low') {
-          this.renderer.setPixelRatio(1);
-          this.renderer.shadowMap.enabled = false;
-        } else {
-          this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mode === 'high' ? 2 : 1.35));
-          this.renderer.shadowMap.enabled = true;
+      _toggleHelpMap(forceState = null) {
+        const next = forceState !== null ? forceState : !this.minimap.visible;
+        this.minimap.visible = next;
+        const wrap = document.getElementById('minimap-wrapper');
+        const lbl = document.getElementById('btn-hud-map-label');
+        if (wrap) wrap.classList.toggle('hidden', !next);
+        if (lbl) lbl.textContent = next ? 'HIDE MAP' : 'MAP HELP';
+        if (next) this.usedMapHelp = true;
+      }
+
+      /* ---------------- LEARN ENGLISH RENDERER ---------------- */
+      _renderLearnCards(tab) {
+        const tabV = document.getElementById('tab-vocab');
+        const tabE = document.getElementById('tab-expr');
+        if (tabV && tabE) {
+          tabV.className = tab === 'vocab'
+            ? 'px-5 py-2.5 rounded-xl font-bold text-sm sm:text-base bg-blue-600 text-white cursor-pointer'
+            : 'px-5 py-2.5 rounded-xl font-bold text-sm sm:text-base bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer';
+          tabE.className = tab === 'expr'
+            ? 'px-5 py-2.5 rounded-xl font-bold text-sm sm:text-base bg-blue-600 text-white cursor-pointer'
+            : 'px-5 py-2.5 rounded-xl font-bold text-sm sm:text-base bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer';
+        }
+        const grid = document.getElementById('learn-cards-grid');
+        if (!grid) return;
+        grid.innerHTML = '';
+        (LEARN_DATA[tab] || []).forEach((item) => {
+          const card = document.createElement('button');
+          card.className = 'text-left bg-slate-900/80 hover:bg-slate-800 border border-slate-700 hover:border-cyan-400/60 p-4 rounded-2xl transition flex flex-col gap-1.5 cursor-pointer';
+          card.innerHTML = `
+            <div class="flex items-center justify-between">
+              <span class="text-2xl">${item.icon}</span>
+              <span class="text-xs px-2.5 py-1 rounded-lg bg-blue-500/20 text-blue-300 font-bold">🔊 Listen</span>
+            </div>
+            <div class="text-lg font-display font-black text-white">${item.term}</div>
+            <div class="text-xs font-bold text-emerald-300">${item.meaning}</div>
+            <div class="text-xs text-slate-300 italic mt-0.5">"${item.example}"</div>
+          `;
+          card.addEventListener('click', () => this.audio.speak(`${item.term}. ${item.example}`, false));
+          grid.appendChild(card);
+        });
+      }
+
+      /* ---------------- MISSION MAP & ACHIEVEMENTS ---------------- */
+      _renderMissionList() {
+        const list = document.getElementById('missions-list');
+        if (!list) return;
+        list.innerHTML = '';
+        MISSIONS.forEach((m) => {
+          const lv = this.storage.state.levels[m.id] || { completed: false, bestScore: 0 };
+          const stopsPreview = m.stops.map((s, idx) => `${idx + 1}. ${s.label}`).join(' → ');
+          const card = document.createElement('div');
+          card.className = 'bg-slate-900/80 border border-slate-700 rounded-2xl p-5 flex flex-col justify-between gap-4';
+          card.innerHTML = `
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-black px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40">${m.badge}</span>
+                <span class="text-xs font-bold ${lv.completed ? 'text-emerald-300' : 'text-slate-400'}">${lv.completed ? '✅ Best: ' + lv.bestScore : 'Not Cleared'}</span>
+              </div>
+              <h3 class="text-lg font-display font-black text-white mt-2.5">${m.title}</h3>
+              <p class="text-xs text-cyan-300 font-bold mt-1">📍 ${stopsPreview}</p>
+              ${m.audioOnly ? '<p class="text-xs text-rose-300 mt-1">🎧 Audio Listening Challenge</p>' : ''}
+            </div>
+            <button class="btn-game bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-display font-black py-3 rounded-xl text-sm cursor-pointer">▶ PLAY MISSION ${m.id}</button>
+          `;
+          card.querySelector('button').addEventListener('click', () => {
+            this.audio.playClick();
+            this.startMission(m.id);
+          });
+          list.appendChild(card);
+        });
+      }
+
+      _renderAchievements() {
+        const achGrid = document.getElementById('achievements-grid');
+        const histList = document.getElementById('history-list');
+        const defs = [
+          { id: 'first_steps', icon: '👣', name: 'First Explorer', desc: 'Complete your first 3-location mission.' },
+          { id: 'motion_master', icon: '🕺', name: 'PID Motion Master', desc: 'Complete a mission using PID Camera Motion.' },
+          { id: 'perfect_score', icon: '🌟', name: 'Direction Ace', desc: 'Score 95 or higher in any mission.' },
+          { id: 'audio_expert', icon: '🎧', name: 'Listening Pro', desc: 'Complete Mission 4 (Audio Master).' },
+          { id: 'city_explorer', icon: '🏙️', name: 'City Legend', desc: 'Complete all 4 city missions.' }
+        ];
+        if (achGrid) {
+          achGrid.innerHTML = '';
+          defs.forEach((d) => {
+            const unlocked = !!this.storage.state.achievements[d.id];
+            const card = document.createElement('div');
+            card.className = `p-4 rounded-2xl border ${unlocked ? 'bg-amber-500/15 border-amber-400/50' : 'bg-slate-900/70 border-slate-800 opacity-60'}`;
+            card.innerHTML = `
+              <div class="text-2xl">${unlocked ? d.icon : '🔒'}</div>
+              <div class="font-display font-bold text-white mt-1">${d.name}</div>
+              <div class="text-xs text-slate-300 mt-0.5">${d.desc}</div>
+            `;
+            achGrid.appendChild(card);
+          });
+        }
+        if (histList) {
+          const hist = this.storage.state.history || [];
+          if (!hist.length) {
+            histList.innerHTML = '<div class="text-slate-400 italic">No missions completed yet.</div>';
+          } else {
+            histList.innerHTML = hist.slice(0, 10).map((h) => `
+              <div class="flex items-center justify-between bg-slate-900/75 border border-slate-800 rounded-xl px-4 py-2.5">
+                <div><strong class="text-white">${h.title}</strong> <span class="text-xs text-slate-400">• ${h.date}</span></div>
+                <div class="font-bold text-emerald-300">⭐ ${h.score} (${h.category})</div>
+              </div>
+            `).join('');
+          }
         }
       }
 
-      _updateGasBadge() {
-        const badge = document.getElementById('settings-gas-badge');
-        if (!badge) return;
-        if (this.leaderboard.isConfigured()) {
-          badge.textContent = 'Terhubung';
-          badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 shrink-0';
-        } else {
-          badge.textContent = 'Lokal';
-          badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-700 text-slate-300 shrink-0';
-        }
+      /* ---------------- LEADERBOARD MODAL ---------------- */
+      async _openLeaderboard() {
+        this._showScreen('screen-leaderboard');
+        await this._renderLeaderboardTable();
       }
 
-      _copyAppsScriptCode() {
-        const ta = document.createElement('textarea');
-        ta.value = APPS_SCRIPT_TEMPLATE;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        try {
-          document.execCommand('copy');
-          this.showToast('📋 Kode Apps Script (Code.gs) berhasil disalin!', 'success');
-        } catch {
-          this.showToast('Gagal menyalin otomatis. Silakan salin manual.', 'warn');
-        }
-        document.body.removeChild(ta);
-      }
-
-      async _saveAndTestAppsScript() {
-        const url = (document.getElementById('set-gas-url')?.value || '').trim();
-        this.storage.state.settings.appsScriptUrl = url;
-        await this.storage.save();
-        this._updateGasBadge();
-
-        if (!url) {
-          this.showToast('URL Apps Script dikosongkan. Leaderboard menggunakan mode lokal.', 'info');
-          return;
-        }
-        if (!this.leaderboard.isConfigured()) {
-          this.showToast('URL harus berawalan https://script.google.com/...', 'error');
-          return;
-        }
-
-        this.showToast('Mengetes koneksi ke Google Apps Script...', 'info');
-        const res = await this.leaderboard.fetchEntries();
-        if (res.source === 'cloud') {
-          this.showToast('✅ Koneksi berhasil! (' + res.entries.length + ' data ditemukan)', 'success');
-        } else {
-          this.showToast('⚠️ URL tersimpan, tetapi gagal membaca data. Pastikan Deploy Web App akses = Anyone.', 'warn');
-        }
-      }
-
-      async openLeaderboard() {
-        document.getElementById('screen-leaderboard').classList.remove('hidden');
-        await this._loadLeaderboardTable();
-      }
-
-      async _loadLeaderboardTable() {
+      async _renderLeaderboardTable() {
         const tbody = document.getElementById('lb-table-body');
         const statusEl = document.getElementById('lb-connection-status');
         if (!tbody) return;
+        tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-slate-400">⏳ Memuat data peringkat...</td></tr>';
 
-        tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-slate-400">⏳ Memuat data Leaderboard...</td></tr>';
         const res = await this.leaderboard.fetchEntries();
-
         if (statusEl) {
           if (res.source === 'cloud') {
-            statusEl.textContent = '🟢 Terhubung ke Google Sheets';
+            statusEl.textContent = '🟢 Terhubung ke Google Sheets (Apps Script)';
             statusEl.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
           } else if (res.source === 'local_fallback') {
             statusEl.textContent = '🟠 Offline / Fallback Lokal';
@@ -3334,23 +3747,23 @@ RULES:
           : res.entries.filter((e) => String(e.missionId) === String(this.lbFilter));
 
         if (!filtered.length) {
-          tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-slate-400">Belum ada data skor. Selesaikan misi untuk masuk Leaderboard!</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-slate-400">Belum ada data skor untuk filter ini. Selesaikan misi untuk masuk Leaderboard!</td></tr>';
           return;
         }
 
-        tbody.innerHTML = filtered.slice(0, 50).map((entry, idx) => {
-          const rankIcon = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
-          const tSec = Number(entry.timeSec || 0);
-          const timeStr = `${String(Math.floor(tSec / 60)).padStart(2, '0')}:${String(tSec % 60).padStart(2, '0')}`;
+        tbody.innerHTML = filtered.slice(0, 50).map((e, i) => {
+          const medal = i === 0 ? '🥇' : (i === 1 ? '🥈' : (i === 2 ? '🥉' : `#${i + 1}`));
+          const sec = Number(e.timeSec || 0);
+          const timeStr = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
           return `
-            <tr class="hover:bg-slate-800/50 transition">
-              <td class="py-2.5 px-3 font-black ${idx < 3 ? 'text-amber-300 text-base' : 'text-slate-400'}">${rankIcon}</td>
-              <td class="py-2.5 px-3 font-bold text-white">${this._escapeHtml(entry.name || 'Siswa')}</td>
-              <td class="py-2.5 px-3 text-slate-300">${this._escapeHtml(entry.studentClass || '-')}</td>
-              <td class="py-2.5 px-3 text-cyan-300 font-semibold">Misi ${entry.missionId || 1}</td>
-              <td class="py-2.5 px-3 text-center"><span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-black">${entry.score}</span></td>
-              <td class="py-2.5 px-3 text-center text-sky-300 font-mono">${timeStr}</td>
-              <td class="py-2.5 px-3 text-right text-slate-400 text-xs">${this._escapeHtml(entry.date || '')}</td>
+            <tr class="hover:bg-slate-800/60">
+              <td class="py-2.5 px-3 font-black text-amber-300">${medal}</td>
+              <td class="py-2.5 px-3 font-bold text-white">${this._escapeHtml(e.name || 'Siswa')}</td>
+              <td class="py-2.5 px-3 text-slate-300">${this._escapeHtml(e.studentClass || '-')}</td>
+              <td class="py-2.5 px-3 text-cyan-300 font-semibold">Misi ${e.missionId || 1}</td>
+              <td class="py-2.5 px-3 text-center font-black text-emerald-300">${e.score}</td>
+              <td class="py-2.5 px-3 text-center text-sky-300">${timeStr}</td>
+              <td class="py-2.5 px-3 text-right text-slate-400 text-xs">${this._escapeHtml(e.date || '')}</td>
             </tr>
           `;
         }).join('');
@@ -3360,312 +3773,169 @@ RULES:
         return String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       }
 
+      /* ---------------- DEVELOPER TAB & QUESTION EDITOR ---------------- */
       _switchDevTab(tab) {
-        const profTab = document.getElementById('dev-tab-profile');
+        const pBtn = document.getElementById('btn-dev-tab-profile');
+        const qBtn = document.getElementById('btn-dev-tab-questions');
+        const pTab = document.getElementById('dev-tab-profile');
         const qTab = document.getElementById('dev-tab-questions');
-        const btnP = document.getElementById('btn-dev-tab-profile');
-        const btnQ = document.getElementById('btn-dev-tab-questions');
-        const isQ = tab === 'questions';
+        if (!pTab || !qTab) return;
 
-        if (profTab) profTab.classList.toggle('hidden', isQ);
-        if (qTab) qTab.classList.toggle('hidden', !isQ);
-        if (btnP) {
-          btnP.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-display font-bold transition cursor-pointer flex items-center gap-1.5 ' +
-            (!isQ ? 'bg-amber-500 text-slate-950' : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700');
-        }
-        if (btnQ) {
-          btnQ.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-display font-bold transition cursor-pointer flex items-center gap-1.5 ' +
-            (isQ ? 'bg-purple-500 text-white' : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700');
-        }
+        const isProfile = tab === 'profile';
+        pTab.classList.toggle('hidden', !isProfile);
+        qTab.classList.toggle('hidden', isProfile);
+        pBtn.className = isProfile
+          ? 'px-4 py-2 rounded-xl text-xs sm:text-sm font-display font-bold bg-amber-500 text-slate-950 transition cursor-pointer flex items-center gap-1.5'
+          : 'px-4 py-2 rounded-xl text-xs sm:text-sm font-display font-bold bg-slate-800/90 text-slate-300 hover:bg-slate-700 transition cursor-pointer flex items-center gap-1.5';
+        qBtn.className = !isProfile
+          ? 'px-4 py-2 rounded-xl text-xs sm:text-sm font-display font-bold bg-amber-500 text-slate-950 transition cursor-pointer flex items-center gap-1.5'
+          : 'px-4 py-2 rounded-xl text-xs sm:text-sm font-display font-bold bg-slate-800/90 text-slate-300 hover:bg-slate-700 transition cursor-pointer flex items-center gap-1.5';
       }
 
-      _applyCustomMissions() {
-        const saved = this.storage.state.customMissions;
-        const source = Array.isArray(saved) && saved.length === DEFAULT_MISSIONS.length ? saved : DEFAULT_MISSIONS;
-        MISSIONS.length = 0;
-        source.forEach((m) => MISSIONS.push(JSON.parse(JSON.stringify(m))));
-      }
-
-      _populateQuestionEditor(missionId) {
-        const m = MISSIONS.find((item) => item.id === missionId) || MISSIONS[0];
-        if (!m || !this.world) return;
+      _populateQuestionEditor() {
+        const sel = document.getElementById('dev-mission-select');
+        const missionId = Number(sel ? sel.value : 1);
+        const mission = MISSIONS.find((m) => m.id === missionId) || MISSIONS[0];
+        if (!mission) return;
 
         const titleEl = document.getElementById('dev-edit-title');
         const badgeEl = document.getElementById('dev-edit-badge');
         const audioEl = document.getElementById('dev-edit-audio-only');
         const container = document.getElementById('dev-edit-stops-container');
-
-        if (titleEl) titleEl.value = m.title || '';
-        if (badgeEl) badgeEl.value = m.badge || '';
-        if (audioEl) audioEl.checked = !!m.audioOnly;
+        if (titleEl) titleEl.value = mission.title;
+        if (badgeEl) badgeEl.value = mission.badge;
+        if (audioEl) audioEl.checked = !!mission.audioOnly;
         if (!container) return;
 
-        const locationOptions = this.world.buildings
+        const optionsHtml = this.world.buildings
           .filter((b) => b.id !== 'house_1')
-          .map((b) => `<option value="${b.id}">${b.icon} ${this._escapeHtml(b.name)} (${this._escapeHtml(b.zone)})</option>`)
+          .map((b) => `<option value="${b.id}">${b.icon} ${b.name} (${b.zone})</option>`)
           .join('');
 
-        container.innerHTML = m.stops.map((stop, idx) => `
-          <div class="p-3.5 rounded-2xl bg-slate-900/80 border border-slate-700/80 space-y-2.5">
+        container.innerHTML = '';
+        mission.stops.forEach((stop, idx) => {
+          const box = document.createElement('div');
+          box.className = 'bg-slate-900/80 border border-slate-700/80 rounded-xl p-3.5 space-y-2';
+          box.innerHTML = `
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-xs font-display font-black text-cyan-300">📍 Lokasi ${idx + 1}</span>
-              <select id="dev-stop-target-${idx}" class="bg-slate-950 border border-slate-600 focus:border-cyan-400 rounded-xl px-3 py-1.5 text-xs font-bold text-white outline-none flex-1 sm:flex-initial sm:min-w-[240px]">
-                ${locationOptions}
+              <span class="text-xs font-display font-black text-cyan-300">📍 Lokasi Tujuan ${idx + 1}</span>
+              <select id="dev-stop-target-${idx}" class="bg-slate-950 border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-1.5 text-xs font-bold text-white outline-none">
+                ${optionsHtml}
               </select>
             </div>
             <div>
               <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Petunjuk Arah (English Direction)</label>
-              <textarea id="dev-stop-inst-${idx}" rows="2" class="w-full bg-slate-950/90 border border-slate-600 focus:border-amber-400 rounded-xl px-3 py-2 text-xs sm:text-sm text-amber-100 outline-none resize-none">${this._escapeHtml(stop.instruction || '')}</textarea>
+              <textarea id="dev-stop-inst-${idx}" rows="2" class="w-full bg-slate-950/90 border border-slate-600 focus:border-amber-400 rounded-lg px-3 py-2 text-xs text-white outline-none resize-none">${this._escapeHtml(stop.instruction)}</textarea>
             </div>
-          </div>
-        `).join('');
-
-        m.stops.forEach((stop, idx) => {
-          const sel = document.getElementById('dev-stop-target-' + idx);
-          if (sel) sel.value = stop.targetId;
+          `;
+          container.appendChild(box);
+          const targetSelect = box.querySelector(`#dev-stop-target-${idx}`);
+          if (targetSelect) targetSelect.value = stop.targetId;
         });
       }
 
-      async _saveQuestionEditor(andPlay = false) {
-        const missionId = Number(document.getElementById('dev-mission-select')?.value || 1);
-        const m = MISSIONS.find((item) => item.id === missionId);
-        if (!m || !this.world) return;
-
-        const titleVal = (document.getElementById('dev-edit-title')?.value || '').trim();
-        const badgeVal = (document.getElementById('dev-edit-badge')?.value || '').trim().toUpperCase();
-        const audioOnly = !!document.getElementById('dev-edit-audio-only')?.checked;
-
-        const newStops = [];
-        for (let i = 0; i < 3; i++) {
-          const targetId = document.getElementById('dev-stop-target-' + i)?.value;
-          const instruction = (document.getElementById('dev-stop-inst-' + i)?.value || '').trim();
-          const b = this.world.getBuildingById(targetId);
-          if (!b) {
-            this.showToast('Pilih lokasi valid untuk Lokasi ' + (i + 1) + '.', 'error');
-            return;
-          }
-          if (!instruction) {
-            this.showToast('Petunjuk arah Lokasi ' + (i + 1) + ' tidak boleh kosong.', 'warn');
-            return;
-          }
-          newStops.push({ targetId: b.id, label: b.name, instruction });
-        }
-
-        m.title = titleVal || ('MISSION ' + missionId);
-        m.badge = badgeVal || 'CUSTOM';
-        m.audioOnly = audioOnly;
-        m.stops = newStops;
-        m.subtitle = newStops.map((s) => s.label).join(' → ');
-
-        this.storage.state.customMissions = JSON.parse(JSON.stringify(MISSIONS));
-        await this.storage.save();
-        this.showToast('✅ Soal ' + m.title + ' berhasil disimpan!', 'success');
-
-        if (andPlay) {
-          document.getElementById('modal-dev-cp').classList.add('hidden');
-          this.startMission(missionId);
-        }
-      }
-
-      async _resetMissionToDefault() {
-        const missionId = Number(document.getElementById('dev-mission-select')?.value || 1);
-        const def = DEFAULT_MISSIONS.find((item) => item.id === missionId);
-        const idx = MISSIONS.findIndex((item) => item.id === missionId);
-        if (!def || idx === -1) return;
-
-        MISSIONS[idx] = JSON.parse(JSON.stringify(def));
-        this.storage.state.customMissions = JSON.parse(JSON.stringify(MISSIONS));
-        await this.storage.save();
-        this._populateQuestionEditor(missionId);
-        this.showToast('↺ Mission ' + missionId + ' dikembalikan ke soal default.', 'info');
-      }
-
-      async _generateMissionWithAI() {
-        const missionId = Number(document.getElementById('dev-mission-select')?.value || 1);
-        const promptVal = document.getElementById('dev-ai-prompt')?.value || '';
+      async _handleAIGenerateMission() {
+        const sel = document.getElementById('dev-mission-select');
+        const missionId = Number(sel ? sel.value : 1);
+        const promptInp = document.getElementById('dev-ai-prompt');
         const btn = document.getElementById('btn-dev-ai-generate');
-        const btnTxt = document.getElementById('dev-ai-btn-text');
         const btnIcon = document.getElementById('dev-ai-btn-icon');
-        const statusBox = document.getElementById('dev-ai-status');
+        const btnText = document.getElementById('dev-ai-btn-text');
+        const statusEl = document.getElementById('dev-ai-status');
 
-        if (!btn || btn.disabled) return;
-        btn.disabled = true;
-        btn.classList.add('opacity-70');
+        if (btn) btn.disabled = true;
         if (btnIcon) btnIcon.textContent = '⏳';
-        if (btnTxt) btnTxt.textContent = 'Menyusun Soal AI...';
-        if (statusBox) {
-          statusBox.textContent = '🤖 AI sedang menganalisis peta kota 3D dan menyusun 3 petunjuk arah Bahasa Inggris...';
-          statusBox.classList.remove('hidden');
+        if (btnText) btnText.textContent = 'Membuat Soal...';
+        if (statusEl) {
+          statusEl.classList.remove('hidden');
+          statusEl.textContent = '✨ AI sedang menyusun 3 lokasi & petunjuk arah Bahasa Inggris...';
         }
 
         try {
-          const customKey = (document.getElementById('dev-gemini-api-key')?.value || this.storage.state.settings.geminiApiKey || '').trim();
-          const generated = await AIQuestionGenerator.generateMission(missionId, promptVal, this.world.buildings, customKey);
+          const generated = await AIQuestionGenerator.generateMission(
+            missionId,
+            promptInp ? promptInp.value : '',
+            this.world.buildings,
+            this.storage.state.settings.geminiApiKey || ''
+          );
 
           const titleEl = document.getElementById('dev-edit-title');
           const badgeEl = document.getElementById('dev-edit-badge');
           if (titleEl && generated.title) titleEl.value = generated.title;
-          if (badgeEl && generated.badge) badgeEl.value = generated.badge.toUpperCase();
+          if (badgeEl && generated.badge) badgeEl.value = generated.badge;
 
-          const validIds = new Set(this.world.buildings.filter((b) => b.id !== 'house_1').map((b) => b.id));
-          generated.stops.slice(0, 3).forEach((st, idx) => {
-            const sel = document.getElementById('dev-stop-target-' + idx);
-            const ta = document.getElementById('dev-stop-inst-' + idx);
-            if (sel && validIds.has(st.targetId)) sel.value = st.targetId;
-            if (ta && st.instruction) ta.value = st.instruction;
+          generated.stops.slice(0, 3).forEach((s, idx) => {
+            const tSel = document.getElementById(`dev-stop-target-${idx}`);
+            const iTxt = document.getElementById(`dev-stop-inst-${idx}`);
+            if (tSel && this.world.getBuildingById(s.targetId)) tSel.value = s.targetId;
+            if (iTxt && s.instruction) iTxt.value = s.instruction;
           });
 
-          if (statusBox) {
-            if (generated._source === 'cloud') {
-              statusBox.textContent = '✅ Soal berhasil dibuat oleh Gemini AI Cloud! Silakan tinjau di bawah, lalu klik "Simpan Perubahan Soal".';
-            } else {
-              statusBox.textContent = '✅ Soal berhasil dibuat oleh Smart Local AI (otomatis menyesuaikan peta kota 3D)! Silakan tinjau di bawah, lalu klik "Simpan Perubahan Soal".';
-            }
+          if (statusEl) {
+            statusEl.textContent = generated._source === 'cloud'
+              ? '✅ Soal berhasil dibuat oleh Gemini Cloud AI! Tinjau di bawah lalu klik Simpan.'
+              : '✅ Soal berhasil dibuat oleh Smart Local AI! Tinjau di bawah lalu klik Simpan.';
           }
-          this.showToast('✨ Soal baru berhasil dibuat oleh AI!', 'success');
+          this.showToast('✨ Soal baru siap ditinjau dan disimpan!', 'success');
         } catch (err) {
-          if (statusBox) {
-            statusBox.textContent = '⚠️ Gagal membuat soal dengan AI (' + err.message + '). Anda tetap dapat mengubah soal secara manual di bawah.';
-          }
-          this.showToast('Gagal membuat soal: ' + err.message, 'error');
+          if (statusEl) statusEl.textContent = '⚠️ Terjadi kendala: ' + err.message;
         } finally {
-          btn.disabled = false;
-          btn.classList.remove('opacity-70');
+          if (btn) btn.disabled = false;
           if (btnIcon) btnIcon.textContent = '✨';
-          if (btnTxt) btnTxt.textContent = 'Generate dengan AI';
+          if (btnText) btnText.textContent = 'Generate dengan AI';
         }
       }
 
-      _renderLearnCards(tab) {
-        const grid = document.getElementById('learn-cards-grid');
-        const btnV = document.getElementById('tab-vocab');
-        const btnE = document.getElementById('tab-expr');
-        if (!grid) return;
+      async _saveQuestionEditor(andPlay = false) {
+        const sel = document.getElementById('dev-mission-select');
+        const missionId = Number(sel ? sel.value : 1);
+        const idx = MISSIONS.findIndex((m) => m.id === missionId);
+        if (idx === -1) return;
 
-        btnV.className = 'px-5 py-2.5 rounded-xl font-bold text-sm sm:text-base cursor-pointer ' +
-          (tab === 'vocab' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700');
-        btnE.className = 'px-5 py-2.5 rounded-xl font-bold text-sm sm:text-base cursor-pointer ' +
-          (tab === 'expr' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700');
+        const title = (document.getElementById('dev-edit-title')?.value || '').trim() || MISSIONS[idx].title;
+        const badge = (document.getElementById('dev-edit-badge')?.value || '').trim() || MISSIONS[idx].badge;
+        const audioOnly = !!document.getElementById('dev-edit-audio-only')?.checked;
 
-        const list = LEARN_DATA[tab] || [];
-        grid.innerHTML = list.map((item, idx) => `
-          <button data-learn-idx="${idx}" data-learn-tab="${tab}" class="learn-card text-left glass-light hover:bg-slate-700/80 border border-slate-600/60 hover:border-cyan-400/60 rounded-2xl p-4 transition cursor-pointer flex flex-col gap-1.5">
-            <div class="flex items-center justify-between">
-              <span class="text-2xl">${item.icon}</span>
-              <span class="text-xs px-2.5 py-1 rounded-full bg-blue-500/20 text-blue-300 font-bold">🔊 Listen</span>
-            </div>
-            <div class="text-lg font-display font-black text-white mt-1">${item.term}</div>
-            <div class="text-xs font-bold text-emerald-300">${item.meaning}</div>
-            <div class="text-xs text-slate-300 italic mt-0.5">"${item.example}"</div>
-          </button>
-        `).join('');
-
-        grid.querySelectorAll('.learn-card').forEach((card) => {
-          card.addEventListener('click', () => {
-            const item = LEARN_DATA[card.dataset.learnTab][Number(card.dataset.learnIdx)];
-            this.audio.playClick();
-            this.audio.speak(`${item.term}. ${item.example}`, false);
-          });
-        });
-      }
-
-      _renderMissionMap() {
-        const list = document.getElementById('missions-list');
-        if (!list) return;
-        list.innerHTML = MISSIONS.map((m) => {
-          const prog = this.storage.state.levels[m.id] || { completed: false, bestScore: 0 };
-          return `
-            <div class="glass-light rounded-2xl p-5 border ${prog.completed ? 'border-emerald-400/50' : 'border-slate-700'} flex flex-col justify-between gap-4">
-              <div>
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-[11px] font-black px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300">${this._escapeHtml(m.badge)}</span>
-                  <span class="text-xs font-bold ${prog.completed ? 'text-emerald-400' : 'text-slate-400'}">
-                    ${prog.completed ? `✅ Best: ${prog.bestScore}` : 'Not Cleared'}
-                  </span>
-                </div>
-                <h3 class="text-xl font-display font-black text-white mt-2">${this._escapeHtml(m.title)}</h3>
-                <p class="text-xs sm:text-sm text-cyan-300 font-semibold mt-1">📍 ${this._escapeHtml(m.subtitle)}</p>
-              </div>
-              <button data-start-mission="${m.id}" class="btn-game bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-display font-black py-3 rounded-xl text-sm cursor-pointer">
-                ▶ PLAY MISSION ${m.id}
-              </button>
-            </div>
-          `;
-        }).join('');
-
-        list.querySelectorAll('[data-start-mission]').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            this.audio.playClick();
-            document.getElementById('screen-missions').classList.add('hidden');
-            this.startMission(Number(btn.dataset.startMission));
-          });
-        });
-      }
-
-      _renderAchievements() {
-        const grid = document.getElementById('achievements-grid');
-        const hist = document.getElementById('history-list');
-        const ach = this.storage.state.achievements;
-        const defs = [
-          { id: 'first_steps', icon: '👣', name: 'First Explorer', desc: 'Complete your first 3-location mission.' },
-          { id: 'perfect_score', icon: '💯', name: 'Perfect Navigator', desc: 'Score 95 or higher on any mission.' },
-          { id: 'motion_master', icon: '🏃', name: 'PID Motion Master', desc: 'Complete a mission using PID Camera.' },
-          { id: 'audio_expert', icon: '🎧', name: 'Audio Master', desc: 'Complete Mission 4 (Listen Carefully).' },
-          { id: 'city_explorer', icon: '🌆', name: 'City Legend', desc: 'Complete all 4 city missions.' }
-        ];
-
-        if (grid) {
-          grid.innerHTML = defs.map((d) => {
-            const ok = !!ach[d.id];
-            return `
-              <div class="p-4 rounded-2xl border ${ok ? 'bg-amber-500/15 border-amber-400/50' : 'bg-slate-900/60 border-slate-700 opacity-55'}">
-                <div class="text-2xl">${d.icon}</div>
-                <div class="font-display font-black text-sm mt-1 ${ok ? 'text-amber-300' : 'text-slate-300'}">${d.name}</div>
-                <div class="text-xs text-slate-400 mt-0.5">${d.desc}</div>
-              </div>
-            `;
-          }).join('');
+        const newStops = [];
+        for (let i = 0; i < 3; i++) {
+          const targetId = document.getElementById(`dev-stop-target-${i}`)?.value || 'school';
+          const b = this.world.getBuildingById(targetId);
+          const inst = (document.getElementById(`dev-stop-inst-${i}`)?.value || '').trim() || `Go to the ${b ? b.name : targetId}.`;
+          newStops.push({ targetId, label: b ? b.name : targetId, instruction: inst });
         }
 
-        if (hist) {
-          const items = this.storage.state.history || [];
-          if (!items.length) {
-            hist.innerHTML = '<div class="text-slate-400 text-xs">No missions completed yet.</div>';
-          } else {
-            hist.innerHTML = items.slice(0, 12).map((h) => `
-              <div class="flex items-center justify-between bg-slate-900/70 border border-slate-700/70 px-4 py-2.5 rounded-xl">
-                <div>
-                  <div class="font-bold text-white">${this._escapeHtml(h.missionTitle)}</div>
-                  <div class="text-[11px] text-slate-400">${this._escapeHtml(h.date)} • ${h.mode}</div>
-                </div>
-                <div class="text-right">
-                  <div class="font-black text-emerald-400">${h.score}/100</div>
-                  <div class="text-[11px] text-slate-400">${h.category}</div>
-                </div>
-              </div>
-            `).join('');
-          }
+        MISSIONS[idx] = {
+          id: missionId,
+          title,
+          badge,
+          subtitle: newStops.map((s) => s.label).join(' → '),
+          audioOnly,
+          stops: newStops
+        };
+
+        this.storage.state.customMissions = JSON.parse(JSON.stringify(MISSIONS));
+        await this.storage.save();
+        this.showToast(`💾 Perubahan Mission ${missionId} berhasil disimpan!`, 'success');
+
+        if (andPlay) {
+          this.startMission(missionId);
         }
       }
 
-      _updateMenuStats() {
-        const levels = Object.values(this.storage.state.levels);
-        const cleared = levels.filter((l) => l.completed).length;
-        const scores = levels.filter((l) => l.bestScore > 0).map((l) => l.bestScore);
-        const avg = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
+      async _resetSelectedMission() {
+        const sel = document.getElementById('dev-mission-select');
+        const missionId = Number(sel ? sel.value : 1);
+        const idx = MISSIONS.findIndex((m) => m.id === missionId);
+        if (idx === -1) return;
 
-        const cEl = document.getElementById('menu-stat-cleared');
-        const sEl = document.getElementById('menu-stat-score');
-        if (cEl) cEl.textContent = `${cleared}/${MISSIONS.length}`;
-        if (sEl) sEl.textContent = String(avg);
+        MISSIONS[idx] = JSON.parse(JSON.stringify(DEFAULT_MISSIONS[idx]));
+        this.storage.state.customMissions = JSON.parse(JSON.stringify(MISSIONS));
+        await this.storage.save();
+        this._populateQuestionEditor();
+        this.showToast(`↺ Mission ${missionId} dikembalikan ke soal default.`, 'info');
       }
 
-      openCalibration(missionId = 1) {
-        this.pendingMissionId = missionId;
-        this.state = 'CALIBRATION';
-        document.getElementById('screen-calibration').classList.remove('hidden');
-      }
-
+      /* ---------------- GAMEPLAY FLOW (3-LOCATION SEQUENTIAL QUESTS) ---------------- */
       startMission(missionId) {
         const m = MISSIONS.find((item) => item.id === missionId) || MISSIONS[0];
         this.currentMission = m;
@@ -3674,16 +3944,15 @@ RULES:
         this.usedHint = false;
         this.usedMapHelp = false;
         this.missionStartTime = performance.now();
-        this.elapsedMissionSec = 0;
-        this.lastWrongBuildingId = null;
+        this.playing = true;
+        this.paused = false;
 
-        this.character.resetPosition();
-        document.getElementById('screen-main-menu').classList.add('hidden');
+        this._showScreen(null);
         document.getElementById('hud-gameplay').classList.remove('hidden');
         this._toggleHelpMap(false);
+        this._updateCameraIndicators();
 
-        this.state = 'PLAYING';
-        this._updateControlModeUI();
+        this.character.resetPosition();
         this._activateCurrentStop();
       }
 
@@ -3697,114 +3966,73 @@ RULES:
         if (!stop) return;
 
         this.world.setTarget(stop.targetId);
+        this.activeInstruction = stop.instruction;
+        this.bestDistToTarget = Infinity;
+        this.lastRerouteTime = performance.now();
+        this.lastWrongBuildingId = null;
 
         const badgeEl = document.getElementById('hud-level-badge');
         const objEl = document.getElementById('hud-objective');
         const instEl = document.getElementById('hud-instruction');
         const hintBtn = document.getElementById('btn-hud-hint');
+        const tracker = document.getElementById('hud-stops-tracker');
 
         if (badgeEl) badgeEl.textContent = `MISSION ${this.currentMission.id} • ${this.currentStopIndex + 1}/3`;
         if (objEl) objEl.textContent = `🎯 Location ${this.currentStopIndex + 1}/3: Find the ${stop.label}`;
 
-        if (this.currentMission.audioOnly) {
-          if (instEl) instEl.textContent = '🎧 Listen carefully to the audio direction! Tap 🔊 to replay.';
-          if (hintBtn) hintBtn.classList.remove('hidden');
-        } else {
-          if (instEl) instEl.textContent = '"' + stop.instruction + '"';
-          if (hintBtn) hintBtn.classList.add('hidden');
+        if (instEl) {
+          if (this.currentMission.audioOnly) {
+            instEl.textContent = '🎧 Listen carefully to the spoken English direction! (Tap 🔊 to replay)';
+            if (hintBtn) hintBtn.classList.remove('hidden');
+          } else {
+            instEl.textContent = '"' + stop.instruction + '"';
+            if (hintBtn) hintBtn.classList.add('hidden');
+          }
         }
 
-        // Update 3-Stop Tracker Pills
-        const tracker = document.getElementById('hud-stops-tracker');
         if (tracker) {
-          tracker.innerHTML = this.currentMission.stops.map((st, idx) => {
+          tracker.innerHTML = this.currentMission.stops.map((s, idx) => {
             if (idx < this.currentStopIndex) {
-              return `<div class="px-2.5 py-1 rounded-xl bg-emerald-500/25 border border-emerald-400/60 text-emerald-300 truncate">✅ ${idx + 1}. ${this._escapeHtml(st.label)}</div>`;
+              return `<div class="px-2.5 py-1 rounded-xl bg-emerald-500/25 border border-emerald-400/60 text-emerald-200 truncate">✅ ${s.label}</div>`;
             }
             if (idx === this.currentStopIndex) {
-              return `<div class="px-2.5 py-1 rounded-xl bg-blue-500/30 border border-blue-400/70 text-blue-200 truncate">🎯 ${idx + 1}. ${this._escapeHtml(st.label)}</div>`;
+              return `<div class="px-2.5 py-1 rounded-xl bg-blue-500/25 border border-blue-400/60 text-blue-100 truncate">🎯 ${idx + 1}. ${s.label}</div>`;
             }
-            return `<div class="px-2.5 py-1 rounded-xl bg-slate-800/70 border border-slate-700 text-slate-400 truncate">${idx + 1}. ${this._escapeHtml(st.label)}</div>`;
+            return `<div class="px-2.5 py-1 rounded-xl bg-slate-800/70 border border-slate-700 text-slate-400 truncate">${idx + 1}. ${s.label}</div>`;
           }).join('');
         }
 
-        this.audio.speak(stop.instruction);
+        this.audio.speak(stop.instruction, !this.currentMission.audioOnly);
       }
 
-      _toggleHelpMap(forceState) {
-        const wrap = document.getElementById('minimap-wrapper');
-        const lbl = document.getElementById('btn-hud-map-label');
-        if (!wrap) return;
-        const show = forceState !== undefined ? forceState : wrap.classList.contains('hidden');
-        wrap.classList.toggle('hidden', !show);
-        if (lbl) lbl.textContent = show ? 'HIDE MAP' : 'MAP HELP';
-        if (show) this.usedMapHelp = true;
-      }
-
-      _onCameraStatus(status) {
-        const menuTxt = document.getElementById('menu-camera-text');
-        const hudDot = document.getElementById('hud-cam-dot');
-        const hudTxt = document.getElementById('hud-cam-status');
-        if (menuTxt) menuTxt.textContent = status;
-        if (hudTxt) hudTxt.textContent = status;
-        if (hudDot) {
-          hudDot.className = 'w-2.5 h-2.5 rounded-full ' + (status === 'Camera Active' ? 'bg-emerald-400' : 'bg-amber-400');
-        }
-      }
-
-      _updateControlModeUI() {
-        const isCam = this.controlMode === 'camera';
-        const iconEl = document.getElementById('hud-mode-icon');
-        const txtEl = document.getElementById('hud-mode-text');
-        const pip = document.getElementById('pip-camera-container');
-        if (iconEl) iconEl.textContent = isCam ? '📷' : '👆';
-        if (txtEl) txtEl.textContent = isCam ? 'Camera Motion' : 'Touch Control';
-        if (pip) pip.classList.toggle('hidden', !(isCam && this.pose.isRunning));
-      }
-
-      exitToMenu() {
-        this.state = 'MENU';
-        this.world.setTarget(null);
-        document.getElementById('hud-gameplay').classList.add('hidden');
-        document.getElementById('screen-main-menu').classList.remove('hidden');
-        this._updateMenuStats();
-      }
-
-      showToast(message, type = 'info') {
-        const container = document.getElementById('toast-container');
-        if (!container) return;
-        const colors = {
-          info: 'border-cyan-400/60 text-cyan-100',
-          success: 'border-emerald-400/70 text-emerald-200',
-          warn: 'border-amber-400/70 text-amber-200',
-          error: 'border-rose-400/70 text-rose-200'
-        };
-        const el = document.createElement('div');
-        el.className = `glass px-4 py-2.5 rounded-2xl border text-xs sm:text-sm font-bold shadow-xl ${colors[type] || colors.info}`;
-        el.textContent = message;
-        container.appendChild(el);
-        setTimeout(() => el.remove(), 3400);
-      }
-
-      _checkMissionArrival() {
+      _updateMissionProgress() {
         const stop = this._getCurrentStop();
         if (!stop) return;
-
-        const px = this.character.group.position.x;
-        const pz = this.character.group.position.z;
         const targetB = this.world.getBuildingById(stop.targetId);
         if (!targetB) return;
 
+        const px = this.character.group.position.x;
+        const pz = this.character.group.position.z;
         const dist = Math.hypot(px - targetB.entranceX, pz - targetB.entranceZ);
-        const distEl = document.getElementById('hud-distance-text');
-        const zoneEl = document.getElementById('hud-zone-name');
-        const barEl = document.getElementById('hud-progress-bar');
 
-        if (distEl) distEl.textContent = `Distance: ${Math.round(dist)} m`;
-        if (zoneEl) zoneEl.textContent = `📍 ${this.world.getZoneName(px, pz)}`;
+        // Update HUD zone, distance, timer, and estimated score
+        const elapsedSec = Math.floor((performance.now() - this.missionStartTime) / 1000);
+        const timerEl = document.getElementById('hud-timer');
+        const zoneEl = document.getElementById('hud-zone-name');
+        const distEl = document.getElementById('hud-distance-text');
+        const barEl = document.getElementById('hud-progress-bar');
+        const scoreEl = document.getElementById('hud-score');
+
+        if (timerEl) timerEl.textContent = `${String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:${String(elapsedSec % 60).padStart(2, '0')}`;
+        if (zoneEl) zoneEl.textContent = `📍 ${this.world.getZoneName(px, pz)} • 🛣️ ${this.world.getCurrentRoadName(px, pz)}`;
+        if (distEl) distEl.textContent = `Distance: ${Math.max(0, Math.round(dist - targetB.radius))} m`;
         if (barEl) {
-          const pct = Math.max(8, Math.min(100, Math.round(100 - (dist / 130) * 100)));
+          const pct = Math.max(6, Math.min(100, Math.round((1 - Math.min(dist, 150) / 150) * 100)));
           barEl.style.width = pct + '%';
+        }
+        if (scoreEl) {
+          const est = ScoringSystem.calculate(this.mistakes, elapsedSec, this.usedHint, this.usedMapHelp);
+          scoreEl.textContent = String(est.score);
         }
 
         // Arrived at correct target!
@@ -3820,166 +4048,236 @@ RULES:
           return;
         }
 
-        // Check if student walked up to a wrong building entrance
+        // Track closest distance reached to detect going off-course
+        if (dist < this.bestDistToTarget) {
+          this.bestDistToTarget = dist;
+        }
+
         const now = performance.now();
-        if (now - this.lastWrongTime > 4500) {
+
+        // 1) Detect if student walked up to a wrong building entrance
+        if (now - this.lastWrongTime > 5000) {
           for (const b of this.world.buildings) {
             if (b.id === stop.targetId || b.id === 'house_1') continue;
             if (Math.hypot(px - b.entranceX, pz - b.entranceZ) < 6.5) {
               if (this.lastWrongBuildingId !== b.id) {
                 this.lastWrongBuildingId = b.id;
                 this.lastWrongTime = now;
+                this.lastRerouteTime = now;
+                this.bestDistToTarget = dist;
                 this.mistakes++;
-                this.audio.playError();
-                this.showToast(`❌ This is the ${b.name}. Keep looking for the ${stop.label}!`, 'warn');
+                this._triggerWrongWayReroute(targetB, b.name);
               }
-              break;
+              return;
             }
           }
         }
+
+        // 2) Detect if student went noticeably off-course / walked away from target
+        if (dist > this.bestDistToTarget + 18 && (now - this.lastRerouteTime > 8000)) {
+          this.lastRerouteTime = now;
+          this.bestDistToTarget = dist;
+          this.mistakes++;
+          this._triggerWrongWayReroute(targetB, null);
+        }
+      }
+
+      _generateDynamicRerouteInstruction(px, pz, yaw, targetB, wrongBuildingName = null) {
+        const dx = targetB.entranceX - px;
+        const dz = targetB.entranceZ - pz;
+
+        const fx = -Math.sin(yaw);
+        const fz = -Math.cos(yaw);
+        const rx = Math.cos(yaw);
+        const rz = -Math.sin(yaw);
+
+        const dotForward = dx * fx + dz * fz;
+        const dotRight = dx * rx + dz * rz;
+
+        let turnPhrase = 'Go straight ahead';
+        if (dotForward < -5) {
+          turnPhrase = dotRight >= 0
+            ? 'Turn around and head to your right'
+            : 'Turn around and head to your left';
+        } else if (Math.abs(dotRight) > Math.abs(dotForward) * 0.55) {
+          turnPhrase = dotRight > 0
+            ? 'Turn right and walk straight'
+            : 'Turn left and walk straight';
+        }
+
+        const targetAve = AIQuestionGenerator._nearestAvenue(targetB.entranceX);
+        const targetSt = AIQuestionGenerator._nearestStreet(targetB.entranceZ);
+        const prefix = wrongBuildingName
+          ? `Wrong place! That is the ${wrongBuildingName}. `
+          : 'Wrong way! ';
+
+        return `${prefix}${turnPhrase} toward ${targetAve.name} near ${targetSt.name} to find the ${targetB.name} in the ${targetB.zone}.`;
+      }
+
+      _triggerWrongWayReroute(targetB, wrongBuildingName = null) {
+        const px = this.character.group.position.x;
+        const pz = this.character.group.position.z;
+        const yaw = this.character.yaw;
+
+        const newDirection = this._generateDynamicRerouteInstruction(px, pz, yaw, targetB, wrongBuildingName);
+        this.activeInstruction = newDirection;
+
+        const instEl = document.getElementById('hud-instruction');
+        if (instEl) {
+          instEl.textContent = '🔄 New Direction: "' + newDirection + '"';
+          instEl.classList.remove('text-amber-200');
+          instEl.classList.add('text-rose-300');
+          setTimeout(() => {
+            instEl.classList.remove('text-rose-300');
+            instEl.classList.add('text-amber-200');
+          }, 2600);
+        }
+
+        this.audio.playError();
+        this.showToast(
+          wrongBuildingName
+            ? `❌ Salah tempat (${wrongBuildingName})! Petunjuk arah baru muncul.`
+            : '🔄 Salah jalan! Petunjuk arah baru telah diperbarui.',
+          'warn'
+        );
+        this.audio.speak(newDirection);
       }
 
       async _completeMission() {
-        this.state = 'EVALUATION';
+        this.playing = false;
+        this.paused = false;
         this.audio.playSuccess();
-        this.world.setTarget(null);
+        this.audio.speak('Congratulations! You found all three locations! Mission completed!');
 
-        const elapsedSec = Math.max(1, Math.round((performance.now() - this.missionStartTime) / 1000));
+        const elapsedSec = Math.max(1, Math.floor((performance.now() - this.missionStartTime) / 1000));
         const res = ScoringSystem.calculate(this.mistakes, elapsedSec, this.usedHint, this.usedMapHelp);
 
         // Save level progress & achievements
-        const lvl = this.storage.state.levels[this.currentMission.id];
-        if (lvl) {
-          lvl.completed = true;
-          lvl.bestScore = Math.max(lvl.bestScore || 0, res.score);
+        const mId = this.currentMission.id;
+        const lv = this.storage.state.levels[mId] || { unlocked: true, completed: false, bestScore: 0 };
+        lv.completed = true;
+        lv.bestScore = Math.max(lv.bestScore || 0, res.score);
+        this.storage.state.levels[mId] = lv;
+
+        this.storage.state.achievements.first_steps = true;
+        if (this.controlMode === 'camera' && this.pose.active) this.storage.state.achievements.motion_master = true;
+        if (res.score >= 95) this.storage.state.achievements.perfect_score = true;
+        if (mId === 4) this.storage.state.achievements.audio_expert = true;
+        if (Object.values(this.storage.state.levels).every((l) => l.completed)) {
+          this.storage.state.achievements.city_explorer = true;
         }
 
-        const ach = this.storage.state.achievements;
-        ach.first_steps = true;
-        if (res.score >= 95) ach.perfect_score = true;
-        if (this.controlMode === 'camera') ach.motion_master = true;
-        if (this.currentMission.id === 4) ach.audio_expert = true;
-        if (Object.values(this.storage.state.levels).every((l) => l.completed)) ach.city_explorer = true;
-
-        const dateStr = new Date().toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
+        const dateStr = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
         this.storage.state.history.unshift({
-          missionId: this.currentMission.id,
-          missionTitle: this.currentMission.title,
+          title: this.currentMission.title,
           score: res.score,
           category: res.category,
-          mode: this.controlMode === 'camera' ? 'PID Camera' : 'Touch',
           date: dateStr
         });
         this.storage.state.history = this.storage.state.history.slice(0, 30);
         await this.storage.save();
+        this._updateMenuStats();
 
         // Populate Evaluation Modal
         document.getElementById('eval-emoji').textContent = res.emoji;
-        document.getElementById('eval-category').textContent = res.category.toUpperCase();
+        document.getElementById('eval-category').textContent = res.category;
         document.getElementById('eval-title').textContent = 'All 3 Locations Found!';
-        document.getElementById('eval-subtitle').textContent = `${this.currentMission.title} Completed!`;
+        document.getElementById('eval-subtitle').textContent = this.currentMission.title;
         document.getElementById('eval-score').textContent = String(res.score);
-        document.getElementById('eval-accuracy').textContent = `${res.accuracy}%`;
+        document.getElementById('eval-accuracy').textContent = res.accuracy + '%';
         document.getElementById('eval-mistakes').textContent = String(this.mistakes);
         document.getElementById('eval-time').textContent = `${String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:${String(elapsedSec % 60).padStart(2, '0')}`;
 
-        const summaryEl = document.getElementById('eval-locations-summary');
-        if (summaryEl) {
-          summaryEl.innerHTML = this.currentMission.stops
-            .map((s) => `<span class="px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300">✅ ${this._escapeHtml(s.label)}</span>`)
+        const locSum = document.getElementById('eval-locations-summary');
+        if (locSum) {
+          locSum.innerHTML = this.currentMission.stops
+            .map((s) => `<span class="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-200">✅ ${s.label}</span>`)
             .join('');
         }
 
-        const lbStatusEl = document.getElementById('eval-lb-status');
-        if (lbStatusEl) lbStatusEl.textContent = '⏳ Menyimpan skor ke Leaderboard...';
+        const lbStatus = document.getElementById('eval-lb-status');
+        if (lbStatus) lbStatus.textContent = '⏳ Menyimpan skor ke Leaderboard...';
         document.getElementById('modal-evaluation').classList.remove('hidden');
 
-        this.audio.speak(`Congratulations! You found all three locations. Your score is ${res.score}. ${res.category}!`, false);
-
-        // Submit to Apps Script / Local Leaderboard
-        const entry = {
+        // Submit score to Apps Script / Local Leaderboard
+        const studentName = this.storage.state.settings.studentName || 'Siswa SMK';
+        const studentClass = this.storage.state.settings.studentClass || 'X SMK';
+        const lbRes = await this.leaderboard.submitScore({
           date: dateStr,
-          name: this.storage.state.settings.studentName || 'Siswa SMK',
-          studentClass: this.storage.state.settings.studentClass || 'X SMK',
-          missionId: this.currentMission.id,
+          name: studentName,
+          studentClass,
+          missionId: mId,
           missionTitle: this.currentMission.title,
           score: res.score,
           timeSec: elapsedSec,
           mistakes: this.mistakes,
           mode: this.controlMode === 'camera' ? 'PID Camera' : 'Touch'
-        };
-        const submitRes = await this.leaderboard.submitScore(entry);
-        if (lbStatusEl) lbStatusEl.textContent = submitRes.message;
+        });
+        if (lbStatus) lbStatus.textContent = lbRes.message;
       }
 
-      _updateCalibrationUI() {
-        const s = this.pose.calibSteps;
-        const mark = (id, done) => {
-          const el = document.getElementById(id);
-          if (!el) return;
-          const icon = el.querySelector('.step-icon');
-          if (icon) icon.textContent = done ? '✅' : '⏳';
-          el.classList.toggle('border-emerald-400/60', done);
-          el.classList.toggle('bg-emerald-500/15', done);
-        };
-        mark('calib-step-1', s.visible);
-        mark('calib-step-2', s.leftHand);
-        mark('calib-step-3', s.rightHand);
-        mark('calib-step-4', s.walk);
-
-        const promptEl = document.getElementById('calib-main-prompt');
-        if (promptEl) {
-          if (!s.visible) promptEl.textContent = '"Keep your whole body visible."';
-          else if (!s.leftHand) promptEl.textContent = '"Raise your left hand."';
-          else if (!s.rightHand) promptEl.textContent = '"Raise your right hand."';
-          else if (!s.walk) promptEl.textContent = '"Walk in place."';
-          else promptEl.textContent = '"Calibration Completed! Let\'s Play!"';
-        }
-
-        const playBtn = document.getElementById('btn-calib-play');
-        if (playBtn && s.visible && s.leftHand && s.rightHand && s.walk) {
-          playBtn.classList.remove('hidden');
-        }
+      _exitToMenu() {
+        this.playing = false;
+        this.paused = false;
+        document.getElementById('hud-gameplay').classList.add('hidden');
+        document.getElementById('modal-pause').classList.add('hidden');
+        document.getElementById('modal-evaluation').classList.add('hidden');
+        this._showScreen('screen-main-menu');
       }
 
       _getCombinedInput() {
-        const camActive = this.controlMode === 'camera' && this.pose.isRunning && this.pose.motionOutput.detected;
-        const m = this.pose.motionOutput;
-
-        const input = {
-          forward: this.touchInput.forward || this.keyInput.forward || (camActive && m.forward),
+        const useCam = this.controlMode === 'camera' && this.pose.active;
+        const m = this.pose.motionInput;
+        return {
+          forward: this.touchInput.forward || this.keyInput.forward || (useCam && m.forward),
           backward: this.touchInput.backward || this.keyInput.backward,
-          turnLeft: this.touchInput.left || this.keyInput.left || (camActive && m.turnLeft),
-          turnRight: this.touchInput.right || this.keyInput.right || (camActive && m.turnRight),
-          strafeLeft: camActive && m.strafeLeft,
-          strafeRight: camActive && m.strafeRight,
-          stop: this.touchInput.stop || this.keyInput.stop || (camActive && m.stop)
+          turnLeft: this.touchInput.left || this.keyInput.left || (useCam && m.turnLeft),
+          turnRight: this.touchInput.right || this.keyInput.right || (useCam && m.turnRight),
+          strafe: useCam ? m.strafe : 0,
+          stop: this.touchInput.stop || this.keyInput.stop || (useCam && m.stop)
         };
-
-        const stateEl = document.getElementById('hud-motion-state');
-        const pipBadge = document.getElementById('pip-motion-badge');
-        let label = 'IDLE';
-        if (input.stop) label = 'STOP';
-        else if (camActive && m.label !== 'IDLE') label = m.label;
-        else if (input.forward) label = 'WALKING';
-        else if (input.backward) label = 'BACKWARD';
-        else if (input.turnLeft) label = 'TURNING LEFT';
-        else if (input.turnRight) label = 'TURNING RIGHT';
-
-        if (stateEl) stateEl.textContent = 'STATE: ' + label;
-        if (pipBadge) pipBadge.textContent = label;
-        return input;
       }
 
       _animate() {
         requestAnimationFrame(() => this._animate());
 
         const now = performance.now();
-        const dt = Math.min(0.05, (now - this.lastFrameTime) / 1000);
-        this.lastFrameTime = now;
-        const elapsed = now / 1000;
+        const dt = Math.min(0.05, this.clock.getDelta());
+        const elapsed = this.clock.elapsedTime;
 
-        // FPS Monitor & Auto-Adaptive Graphics for PID
+        // Pose tracking update
+        this.pose.update(now);
+
+        // World ambient animation always runs
+        this.world.update(dt, elapsed);
+
+        if (this.playing && !this.paused) {
+          const input = this._getCombinedInput();
+          this.character.update(dt, input, this.storage.state.settings.moveSens);
+          this._updateMissionProgress();
+
+          const stateEl = document.getElementById('hud-motion-state');
+          const pipBadge = document.getElementById('pip-motion-badge');
+          if (stateEl) stateEl.textContent = `STATE: ${this.character.state}`;
+          if (pipBadge) pipBadge.textContent = this.pose.motionInput.label;
+
+          const stop = this._getCurrentStop();
+          this.minimap.render(
+            this.character.group.position.x,
+            this.character.group.position.z,
+            this.character.yaw,
+            stop ? stop.targetId : null
+          );
+        } else if (!this.playing) {
+          // Gentle scenic orbit on Main Menu
+          const angle = elapsed * 0.12;
+          this.camera.position.set(Math.sin(angle) * 65, 36, -30 + Math.cos(angle) * 65);
+          this.camera.lookAt(0, 4, -30);
+        }
+
+        this.renderer.render(this.scene, this.camera);
+
+        // Adaptive FPS monitor for PID performance
         this.fpsFrames++;
         if (now - this.fpsLastCheck >= 1000) {
           const fps = Math.round((this.fpsFrames * 1000) / (now - this.fpsLastCheck));
@@ -3988,7 +4286,8 @@ RULES:
           if (this.storage.state.settings.graphics === 'auto' && fps < 26) {
             this.lowFpsStreak++;
             if (this.lowFpsStreak >= 3) {
-              this._applyGraphicsQuality('low');
+              this.renderer.shadowMap.enabled = false;
+              this.renderer.setPixelRatio(1);
             }
           } else {
             this.lowFpsStreak = 0;
@@ -3996,61 +4295,19 @@ RULES:
           this.fpsFrames = 0;
           this.fpsLastCheck = now;
         }
-
-        // Update Pose Tracking if running
-        if (this.pose.isRunning) {
-          this.pose.update(now);
-          if (this.state === 'CALIBRATION') {
-            this._updateCalibrationUI();
-          }
-        }
-
-        // Update 3D City Environment
-        this.world.update(dt, elapsed);
-
-        if (this.state === 'PLAYING') {
-          const input = this._getCombinedInput();
-          this.character.update(dt, input);
-          this.character.updateCamera(this.camera, dt);
-          this._checkMissionArrival();
-
-          // Update HUD Timer & Live Score estimate
-          this.elapsedMissionSec = Math.floor((now - this.missionStartTime) / 1000);
-          const mm = String(Math.floor(this.elapsedMissionSec / 60)).padStart(2, '0');
-          const ss = String(this.elapsedMissionSec % 60).padStart(2, '0');
-          const timerEl = document.getElementById('hud-timer');
-          const scoreEl = document.getElementById('hud-score');
-          if (timerEl) timerEl.textContent = `${mm}:${ss}`;
-          if (scoreEl) {
-            const live = ScoringSystem.calculate(this.mistakes, this.elapsedMissionSec, this.usedHint, this.usedMapHelp);
-            scoreEl.textContent = String(live.score);
-          }
-
-          // Render Mini Map only when visible
-          const mapWrap = document.getElementById('minimap-wrapper');
-          if (mapWrap && !mapWrap.classList.contains('hidden')) {
-            const stop = this._getCurrentStop();
-            this.minimap.render(
-              this.character.group.position,
-              this.character.yaw,
-              stop ? stop.targetId : null,
-              !!(this.currentMission && this.currentMission.audioOnly && !this.usedHint)
-            );
-          }
-        } else if (this.state === 'MENU') {
-          // Gentle scenic orbit over the 3D city behind the Main Menu
-          this.camera.position.set(Math.sin(elapsed * 0.12) * 58, 28, Math.cos(elapsed * 0.12) * 58 - 25);
-          this.camera.lookAt(0, 4, -30);
-        }
-
-        this.renderer.render(this.scene, this.camera);
       }
     }
 
-    // Boot application on window load
-    window.onload = function () {
-      const game = new GameEngine();
-      game.init().catch((err) => console.error('Game init error:', err));
+    /* =========================================================================
+       BOOTSTRAP ON WINDOW LOAD
+       ========================================================================= */
+    window.onload = () => {
+      try {
+        window.gameApp = new GameEngine();
+        window.gameApp.init();
+      } catch (err) {
+        console.error('Failed to initialize English Direction 3D:', err);
+      }
     };
   </script>
 </body>
